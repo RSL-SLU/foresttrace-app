@@ -73,7 +73,7 @@
     margin: 0;
   }
   
-    .nav-link-btn {
+  .nav-link-btn {
     margin-right: 15px;
     text-decoration: none;
     box-sizing: border-box;
@@ -141,7 +141,7 @@
     color: #9fdcb9;
   }
 
-    body.dark-mode .nav-link-btn {
+  body.dark-mode .nav-link-btn {
     color: #ffffff;
   }
 
