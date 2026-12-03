@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import DataUploadModal from './DataUploadModal';
+import { inApp, pageLink } from '../utils/pageLinks';
 import '../styles/auth.css';
 
 const NAV_ITEMS = [
@@ -127,31 +128,38 @@ function TopMenu({
         <nav id="top-menu-nav" className={`nav-links${navOpen ? ' nav-links--open' : ''}`}>
           {isLanding ? (
             LANDING_NAV_ITEMS.map(({ id, label }) => (
-              <button
+              <a
                 key={id}
-                type="button"
+                href={`#${id}`}
                 className="nav-link-btn"
-                onClick={navAction(() => handleLandingScroll(id))}
+                onClick={inApp(navAction(() => {
+                  handleLandingScroll(id);
+                  window.history.replaceState(null, '', `#${id}`);
+                }))}
               >
                 {label}
-              </button>
+              </a>
             ))
           ) : (
             <>
-              <button
+              <a
+                href={pageLink(null)}
                 className={`nav-link-btn${!activePage ? ' nav-link-btn--active' : ''}`}
-                onClick={navAction(() => onHome && onHome())}
+                aria-current={!activePage ? 'page' : undefined}
+                onClick={inApp(navAction(() => onHome && onHome()))}
               >
                 Home
-              </button>
+              </a>
               {NAV_ITEMS.map(({ id, label }) => (
-                <button
+                <a
                   key={id}
+                  href={pageLink(id)}
                   className={`nav-link-btn${activePage === id ? ' nav-link-btn--active' : ''}`}
-                  onClick={navAction(() => onNavigate && onNavigate(id))}
+                  aria-current={activePage === id ? 'page' : undefined}
+                  onClick={inApp(navAction(() => onNavigate && onNavigate(id)))}
                 >
                   {label}
-                </button>
+                </a>
               ))}
             </>
           )}

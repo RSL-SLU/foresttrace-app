@@ -1,4 +1,5 @@
 import '../styles/landing.css';
+import { useEffect } from 'react';
 import { useNews } from '../utils/news';
 import StoryCard from './StoryCard';
 import { FEATURED_STORIES } from '../content/featuredStories';
@@ -63,6 +64,13 @@ const LANDING_NEWS_COUNT = 4;
 const LANDING_STORIES_COUNT = 2;
 
 function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation, onOpenStory, onOpenOnMap }) {
+  // A shared link to a section (/#stories): the browser looked for it before
+  // the page was drawn
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   const latestNews = useNews().slice(0, LANDING_NEWS_COUNT);
 
   return (

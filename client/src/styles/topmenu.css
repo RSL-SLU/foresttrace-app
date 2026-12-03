@@ -73,20 +73,10 @@
     margin: 0;
   }
   
-  .nav-links a {
+    .nav-link-btn {
     margin-right: 15px;
-    color: #333;
     text-decoration: none;
-    font-weight: 500;
-    font-size: 14px;
-  }
-
-  .nav-links a:hover {
-    color: #2f8f5b;
-  }
-
-  .nav-link-btn {
-    margin-right: 15px;
+    box-sizing: border-box;
     color: #333;
     background: none;
     border: none;
@@ -151,15 +141,7 @@
     color: #9fdcb9;
   }
 
-  body.dark-mode .nav-links a {
-    color: #ffffff;
-  }
-
-  body.dark-mode .nav-links a:hover {
-    color: #9fdcb9;
-  }
-
-  body.dark-mode .nav-link-btn {
+    body.dark-mode .nav-link-btn {
     color: #ffffff;
   }
 

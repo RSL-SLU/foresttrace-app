@@ -49,6 +49,7 @@ import {
   TILES_BASE_URL, DATA_BASE_URL, COG_BASE_URL,
   cogPrefixForLayer, coveragePrefixForLayer, cogUrlForPrefix, versionCogUrl,
 } from './config';
+import { searchForView, viewFromSearch } from './utils/pageLinks';
 import useRegionBoundaries from './hooks/useRegionBoundaries';
 import { TINTED_LAYER_IDS, tintedTileUrl } from './utils/tintedTileProtocol';
 import { summarizeDrawing } from './utils/drawnShapeContext';
@@ -184,8 +185,8 @@ const RASTER_MULTI_FMU_SOFT_LIMIT = 8;
 const RASTER_RANGE_MODE_LIMIT = 25;
 const PREFERRED_RASTER_REGIONS = ['wabigoon', 'troutlake'];
 
-// Featured story the page was opened with (/?story=<slug>), or null
-const LINKED_STORY = new URLSearchParams(window.location.search).get('story') || null;
+// What the address the page was opened with asks for
+const LINKED_VIEW = viewFromSearch(window.location.search);
 
 const MODULES = [
   {
@@ -743,8 +744,8 @@ function App() {
   const [storyMapsOpen, setStoryMapsOpen] = useState(false);
   const [bugReportOpen, setBugReportOpen] = useState(false);
 
-  const [showApp, setShowApp] = useState(Boolean(LINKED_STORY));
-  const [activePage, setActivePage] = useState(LINKED_STORY ? 'stories' : null);
+  const [showApp, setShowApp] = useState(LINKED_VIEW.showApp);
+  const [activePage, setActivePage] = useState(LINKED_VIEW.page);
   // Post the News page opens straight into (from a landing-page card); null = list
   const [newsSlug, setNewsSlug] = useState(null);
   // Documentation section to open at, from a shared link: ?docs=<section id>
@@ -773,32 +774,30 @@ function App() {
     setActivePage(page);
   }, []);
 
-  // Featured stories: ?story=<slug> opens one, and stays in the address while
-  // it is read, so a reload or a copied address returns to it.
-  const [storySlug, setStorySlug] = useState(LINKED_STORY);
+  // The address follows what is showing (utils/pageLinks.js), so any page or
+  // featured story can be linked, reloaded, and reached with Back and Forward.
+  const [storySlug, setStorySlug] = useState(LINKED_VIEW.story);
   const openStory = useCallback((slug) => {
     setShowApp(true);
     setStorySlug(slug);
     setActivePage('stories');
   }, []);
   useEffect(() => {
-    // Browser Back and Forward between stories and the rest of the app
     const onPop = () => {
-      const slug = new URLSearchParams(window.location.search).get('story');
-      if (slug) openStory(slug);
-      else setStorySlug(null);
+      const view = viewFromSearch(window.location.search);
+      setShowApp(view.showApp);
+      setActivePage(view.page);
+      setStorySlug(view.story);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [openStory]);
+  }, []);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const want = activePage === 'stories' ? storySlug : null;
-    if (params.get('story') === want) return;
-    if (want) params.set('story', want); else params.delete('story');
-    const query = params.toString();
-    try { window.history.pushState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`); } catch { /* sandboxed */ }
-  }, [activePage, storySlug]);
+    const now = window.location.search;
+    const want = searchForView(now, { showApp, page: activePage, story: storySlug });
+    if (new URLSearchParams(now).toString() === new URLSearchParams(want).toString()) return;
+    try { window.history.pushState(null, '', `${window.location.pathname}${want}`); } catch { /* sandboxed */ }
+  }, [showApp, activePage, storySlug]);
   const mapRef = useRef(null);
   const [mapPointMenu, setMapPointMenu] = useState(null);
   const [mapReady, setMapReady] = useState(false);
