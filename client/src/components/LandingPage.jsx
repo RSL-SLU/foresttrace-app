@@ -1,5 +1,7 @@
 import '../styles/landing.css';
 import { useNews } from '../utils/news';
+import StoryCard from './StoryCard';
+import { FEATURED_STORIES } from '../content/featuredStories';
 
 const METHODS = [
   {
@@ -58,8 +60,9 @@ const PARTNERS = [
 
 // News posts come from src/content/news/*.md (see utils/news.js).
 const LANDING_NEWS_COUNT = 4;
+const LANDING_STORIES_COUNT = 2;
 
-function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation }) {
+function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation, onOpenStory }) {
   const latestNews = useNews().slice(0, LANDING_NEWS_COUNT);
 
   return (
@@ -118,6 +121,20 @@ function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation }) 
             </p>
           </div>
         </div>
+      </section>
+
+      {/* ── Featured stories ─────────────────────────────── */}
+      <section className="landing-section" id="stories">
+        <p className="landing-section-title">Stories</p>
+        <h2 className="landing-section-heading">Research Told Through Maps</h2>
+        <div className="fs-grid">
+          {FEATURED_STORIES.slice(0, LANDING_STORIES_COUNT).map((s) => (
+            <StoryCard key={s.slug} story={s} onOpen={onOpenStory} />
+          ))}
+        </div>
+        <button className="landing-section-button" onClick={() => onOpenStory(null)}>
+          View All Stories
+        </button>
       </section>
 
       {/* ── Methods ──────────────────────────────────────── */}

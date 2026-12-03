@@ -1,0 +1,45 @@
+/* Featured stories (StoriesPage, StoryCard). Cards are light by default and
+   dark in dark mode; the landing page is always dark. */
+.fs-page { max-width: 1060px; }
+.fs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; }
+
+.fs-card {
+  --fs-bg: #fff; --fs-line: rgba(0, 0, 0, 0.1); --fs-ink: #1a1a2e; --fs-soft: #555; --fs-accent: #257549;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--fs-bg); border: 1px solid var(--fs-line); border-radius: 12px;
+  color: var(--fs-ink); text-decoration: none; transition: border-color 0.2s ease;
+}
+body.dark-mode .fs-card { --fs-bg: #1e1e1e; --fs-line: rgba(255, 255, 255, 0.1); --fs-ink: #e0e0e0; --fs-soft: #b0b0b0; --fs-accent: #9fdcb9; }
+.landing .fs-card, body.dark-mode .landing .fs-card { --fs-bg: rgba(255, 255, 255, 0.04); --fs-line: rgba(255, 255, 255, 0.1); --fs-ink: #e8f5e9; --fs-soft: #9ecf9e; --fs-accent: #74bd78; }
+.fs-card:hover, .fs-card:focus-visible { border-color: var(--fs-accent); }
+.fs-card:focus-visible { outline: 2px solid var(--fs-accent); outline-offset: 2px; }
+.fs-cover { position: relative; aspect-ratio: 1200 / 630; background: #14251b; }
+.fs-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fs-cover .fs-status { position: absolute; top: 12px; left: 12px; }
+.fs-status { flex: none; padding: 3px 9px; border-radius: 999px; background: #fbbf24; color: #2b1d00; font-size: 12px; font-weight: 700; }
+.fs-body { display: flex; flex-direction: column; flex: 1; padding: 20px; }
+.fs-meta { margin: 0 0 8px; font-size: 13px; color: var(--fs-accent); }
+.fs-title { margin: 0 0 8px; font-size: 20px; line-height: 1.25; color: var(--fs-ink); }
+.fs-summary { margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: var(--fs-soft); }
+.fs-facts { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0 0 16px; }
+.fs-facts dt { font-size: 22px; font-weight: 800; color: var(--fs-ink); }
+.fs-facts dd { margin: 0; max-width: 160px; font-size: 13px; line-height: 1.4; color: var(--fs-soft); }
+.fs-more { margin-top: auto; font-size: 14px; font-weight: 600; color: var(--fs-accent); }
+.fs-card:hover .fs-more { text-decoration: underline; }
+.fs-credit { margin: 10px 0 0; font-size: 12px; color: var(--fs-soft); }
+
+/* Reader: fills the window under the 60px top menu */
+.fs-reader { display: flex; flex-direction: column; height: calc(100vh - 60px); height: calc(100dvh - 60px); background: #f5f7fa; color: #1a1a2e; }
+.fs-bar { display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid rgba(0, 0, 0, 0.1); }
+.fs-bar-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; }
+.fs-bar-actions { display: flex; gap: 8px; margin-left: auto; }
+.fs-bar-btn { flex: none; padding: 6px 12px; border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 8px; background: none; color: #257549; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.fs-bar-btn:hover { border-color: currentColor; }
+.fs-note { margin: 0; padding: 7px 20px; border-bottom: 1px solid rgba(0, 0, 0, 0.1); font-size: 13px; color: #555; }
+body.dark-mode .fs-reader { background: #121212; color: #e0e0e0; }
+body.dark-mode .fs-bar, body.dark-mode .fs-note { border-color: rgba(255, 255, 255, 0.1); }
+body.dark-mode .fs-bar-btn { border-color: rgba(255, 255, 255, 0.18); color: #9fdcb9; }
+body.dark-mode .fs-note { color: #b0b0b0; }
+.fs-frame { position: relative; flex: 1; min-height: 0; }
+.fs-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.fs-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; font-size: 14px; }

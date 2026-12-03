@@ -16,6 +16,7 @@ import LandingPage from './components/LandingPage';
 import AboutPage from './pages/AboutPage';
 import HelpPage from './pages/HelpPage';
 import NewsPage from './pages/NewsPage';
+import StoriesPage from './pages/StoriesPage';
 import PublicationPage from './pages/PublicationPage';
 import DocumentationPage from './pages/DocumentationPage';
 import MapSourcesInfo from './components/MapSourcesInfo';
@@ -182,6 +183,9 @@ const RASTER_MULTI_FMU_SOFT_LIMIT = 8;
 // combination rather than silently dropping layers mid-range.
 const RASTER_RANGE_MODE_LIMIT = 25;
 const PREFERRED_RASTER_REGIONS = ['wabigoon', 'troutlake'];
+
+// Featured story the page was opened with (/?story=<slug>), or null
+const LINKED_STORY = new URLSearchParams(window.location.search).get('story') || null;
 
 const MODULES = [
   {
@@ -739,8 +743,8 @@ function App() {
   const [storyMapsOpen, setStoryMapsOpen] = useState(false);
   const [bugReportOpen, setBugReportOpen] = useState(false);
 
-  const [showApp, setShowApp] = useState(false);
-  const [activePage, setActivePage] = useState(null);
+  const [showApp, setShowApp] = useState(Boolean(LINKED_STORY));
+  const [activePage, setActivePage] = useState(LINKED_STORY ? 'stories' : null);
   // Post the News page opens straight into (from a landing-page card); null = list
   const [newsSlug, setNewsSlug] = useState(null);
   // Documentation section to open at, from a shared link: ?docs=<section id>
@@ -765,8 +769,36 @@ function App() {
   const navigateToPage = useCallback((page) => {
     setNewsSlug(null);
     setDocsSection(null);
+    setStorySlug(null);
     setActivePage(page);
   }, []);
+
+  // Featured stories: ?story=<slug> opens one, and stays in the address while
+  // it is read, so a reload or a copied address returns to it.
+  const [storySlug, setStorySlug] = useState(LINKED_STORY);
+  const openStory = useCallback((slug) => {
+    setShowApp(true);
+    setStorySlug(slug);
+    setActivePage('stories');
+  }, []);
+  useEffect(() => {
+    // Browser Back and Forward between stories and the rest of the app
+    const onPop = () => {
+      const slug = new URLSearchParams(window.location.search).get('story');
+      if (slug) openStory(slug);
+      else setStorySlug(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [openStory]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const want = activePage === 'stories' ? storySlug : null;
+    if (params.get('story') === want) return;
+    if (want) params.set('story', want); else params.delete('story');
+    const query = params.toString();
+    try { window.history.pushState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`); } catch { /* sandboxed */ }
+  }, [activePage, storySlug]);
   const mapRef = useRef(null);
   const [mapPointMenu, setMapPointMenu] = useState(null);
   const [mapReady, setMapReady] = useState(false);
@@ -2037,6 +2069,7 @@ function App() {
     about: AboutPage,
     help: HelpPage,
     news: NewsPage,
+    stories: StoriesPage,
     publication: PublicationPage,
     documentation: DocumentationPage,
   };
@@ -2075,6 +2108,7 @@ function App() {
             setShowApp(true);
             setActivePage('documentation');
           }}
+          onOpenStory={openStory}
         />
         <AuthModal />
         <AdminDashboard
@@ -2112,6 +2146,7 @@ function App() {
           <PageComponent
             onBack={() => setActivePage(null)}
             {...(activePage === 'news' ? { initialSlug: newsSlug } : {})}
+            {...(activePage === 'stories' ? { slug: storySlug, onOpenStory: openStory } : {})}
             {...(activePage === 'documentation' ? { initialSection: docsSection } : {})}
           />
         )}

@@ -4,6 +4,7 @@ import DataUploadModal from './DataUploadModal';
 import '../styles/auth.css';
 
 const NAV_ITEMS = [
+  { id: 'stories', label: 'Stories' },
   { id: 'about', label: 'About' },
   { id: 'help', label: 'Help' },
   { id: 'news', label: 'News' },
@@ -13,6 +14,7 @@ const NAV_ITEMS = [
 
 const LANDING_NAV_ITEMS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'stories', label: 'Stories' },
   { id: 'methodology', label: 'Methodology' },
   { id: 'about', label: 'About' },
   { id: 'news', label: 'News' },
