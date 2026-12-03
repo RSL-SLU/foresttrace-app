@@ -6,7 +6,7 @@ export const opensOutside = (story) => story.frameable === false
   || window.matchMedia?.('(max-width: 768px)').matches;
 
 /** One featured story, on the landing page and the Stories page. */
-function StoryCard({ story, onOpen }) {
+function StoryCard({ story, onOpen, onOpenOnMap }) {
   function handleClick(e) {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;   // let the browser open a tab
     e.preventDefault();
@@ -15,7 +15,8 @@ function StoryCard({ story, onOpen }) {
   }
 
   return (
-    <a className="fs-card" href={storyLink(story.slug)} onClick={handleClick}>
+    <article className="fs-card">
+      <a className="fs-link" href={storyLink(story.slug)} onClick={handleClick}>
       <div className="fs-cover">
         <img src={story.image} alt="" loading="lazy" />
         {story.status && <span className="fs-status">{story.status}</span>}
@@ -30,9 +31,15 @@ function StoryCard({ story, onOpen }) {
           ))}
         </dl>
         <span className="fs-more">Read story →</span>
+      </div>
+      </a>
+      <div className="fs-foot">
+        {story.map && onOpenOnMap && (
+          <button type="button" className="fs-map-btn" onClick={() => onOpenOnMap(story)}>🗺️ {story.map.label}</button>
+        )}
         <p className="fs-credit">Figures as of {story.asOf}. {story.credit}</p>
       </div>
-    </a>
+    </article>
   );
 }
 

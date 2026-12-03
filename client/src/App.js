@@ -2065,6 +2065,22 @@ function App() {
     });
   }, []);
 
+  // "Open on map" from a featured story: set up its view and go to the map. The
+  // map is remounted on the way back from a page, so the zoom waits for it.
+  const pendingBoundsRef = useRef(null);
+  const openStoryOnMap = useCallback(({ map }) => {
+    pendingBoundsRef.current = map.bounds;
+    setSelectedModuleId(map.module);
+    setActiveLayers(Object.fromEntries(MODULES.map((m) => [m.id, map.layers[m.id] || []])));
+    if (map.layers.clearcut) setClearcutSources(['ari']);
+    setSelectedFMUs(map.fmus);
+    setSelectedRanges(map.ranges);
+    handleYearChange(map.year);
+    setStorySlug(null);
+    setActivePage(null);
+    setShowApp(true);
+  }, [handleYearChange]);
+
   const PAGE_MAP = {
     about: AboutPage,
     help: HelpPage,
@@ -2109,6 +2125,7 @@ function App() {
             setActivePage('documentation');
           }}
           onOpenStory={openStory}
+          onOpenOnMap={openStoryOnMap}
         />
         <AuthModal />
         <AdminDashboard
@@ -2146,7 +2163,7 @@ function App() {
           <PageComponent
             onBack={() => setActivePage(null)}
             {...(activePage === 'news' ? { initialSlug: newsSlug } : {})}
-            {...(activePage === 'stories' ? { slug: storySlug, onOpenStory: openStory } : {})}
+            {...(activePage === 'stories' ? { slug: storySlug, onOpenStory: openStory, onOpenOnMap: openStoryOnMap } : {})}
             {...(activePage === 'documentation' ? { initialSection: docsSection } : {})}
           />
         )}
@@ -2355,7 +2372,13 @@ function App() {
                 rasterOpacity={rasterOpacity}
                 moduleOpacity={moduleOpacity}
                 mapRef={mapRef}
-                onMapReady={() => setMapReady(true)}
+                onMapReady={(map) => {
+                  setMapReady(true);
+                  if (pendingBoundsRef.current) {
+                    map.fitBounds(pendingBoundsRef.current, { padding: 60, duration: 0 });
+                    pendingBoundsRef.current = null;
+                  }
+                }}
                 onMapContextMenu={openMapPointMenu}
                 onDrawChange={setDrawnFeatures}
                 onAskAboutDrawing={askAboutDrawing}
@@ -2510,6 +2533,7 @@ function App() {
             module={selectedModule}
             data={moduleData}
             activeLayers={activeLayers[selectedModule?.id] || []}
+            onOpenStory={openStory}
             selectedYear={selectedYear}
             // null for modules with no years (Disturbance Alerts), so the
             // panel doesn't show the basemap-year caveat for them

@@ -5,7 +5,7 @@ import '../styles/infopage.css';
 import '../styles/stories.css';
 
 /** A featured story inside ForestTrace: a slim bar over the story's own site. */
-function StoryReader({ story, onClose }) {
+function StoryReader({ story, onClose, onOpenOnMap }) {
   const [loaded, setLoaded] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -24,6 +24,9 @@ function StoryReader({ story, onClose }) {
         <strong className="fs-bar-title">{story.title}</strong>
         {story.status && <span className="fs-status">{story.status}</span>}
         <span className="fs-bar-actions">
+          {story.map && (
+            <button type="button" className="fs-bar-btn" onClick={() => onOpenOnMap(story)}>🗺️ {story.map.label}</button>
+          )}
           <button type="button" className="fs-bar-btn" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>
           <a className="fs-bar-btn" href={story.url} target="_blank" rel="noopener noreferrer">Open in new tab ↗</a>
         </span>
@@ -47,13 +50,13 @@ function StoryReader({ story, onClose }) {
   );
 }
 
-function StoriesPage({ onBack, slug = null, onOpenStory }) {
+function StoriesPage({ onBack, slug = null, onOpenStory, onOpenOnMap }) {
   const story = findStory(slug);
   const framed = story && story.frameable !== false && !opensOutside(story);
 
   useEffect(() => { window.scrollTo(0, 0); }, [slug]);
 
-  if (framed) return <StoryReader story={story} onClose={() => onOpenStory(null)} />;
+  if (framed) return <StoryReader story={story} onClose={() => onOpenStory(null)} onOpenOnMap={onOpenOnMap} />;
 
   return (
     <div className="infopage">
@@ -68,7 +71,7 @@ function StoriesPage({ onBack, slug = null, onOpenStory }) {
         <div className="fs-grid">
           {[...FEATURED_STORIES]
             .sort((a, b) => Number(b.slug === slug) - Number(a.slug === slug))
-            .map((s) => <StoryCard key={s.slug} story={s} onOpen={onOpenStory} />)}
+            .map((s) => <StoryCard key={s.slug} story={s} onOpen={onOpenStory} onOpenOnMap={onOpenOnMap} />)}
         </div>
       </div>
     </div>

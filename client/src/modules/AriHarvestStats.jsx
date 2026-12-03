@@ -5,6 +5,8 @@ import { ARI_WINDOW_YEARS, REGION_LABELS } from '../utils/borealLayers';
 
 const fmtHa = (v) => `${Math.round(v).toLocaleString('en-US')} ha`;
 
+const fmtArea = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} million ha` : `${Math.round(v / 1000)}k ha`);
+
 /** Official inventory (ARI) figures for the selected FMUs: harvest records, no model. */
 function AriHarvestStats({ regions, year, years, regionAreaHa }) {
   const [stats, setStats] = useState(null);
@@ -57,7 +59,7 @@ function AriHarvestStats({ regions, year, years, regionAreaHa }) {
                   <div className="stat-fill" style={{ width: `${Math.min(100, percent)}%` }} />
                 </div>
                 <div className="stat-sub">
-                  {percent.toFixed(2)}% of total FMU area ({(regionAreaHa / 1000).toFixed(0)}k ha)
+                  {percent.toFixed(2)}% of total FMU area ({fmtArea(regionAreaHa)})
                 </div>
               </>
             )}
@@ -75,7 +77,7 @@ function AriHarvestStats({ regions, year, years, regionAreaHa }) {
 
       {!noFigures && (
         <div className="module-section">
-          <h3>Harvest Records — Timeline</h3>
+          <h3>Harvest Records — Timeline (ha)</h3>
           <div className="biomass-chart">
             <ResponsiveContainer width="100%" height={220}>
               <ComposedChart data={rows} margin={{ left: 0, right: 12, top: 6, bottom: 4 }}>
@@ -83,7 +85,6 @@ function AriHarvestStats({ regions, year, years, regionAreaHa }) {
                 <YAxis
                   tick={{ fontSize: 11 }}
                   tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(0))}
-                  label={{ value: 'ha', angle: -90, position: 'insideLeft', offset: 10, style: { fontSize: 11 } }}
                   width={42}
                 />
                 <Tooltip

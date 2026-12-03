@@ -1,3 +1,6 @@
+import StoryHint from './StoryHint';
+import { storiesForModule } from '../content/featuredStories';
+
 function ModulePanel({
   module,
   data,
@@ -7,6 +10,7 @@ function ModulePanel({
   yearRange = [2015, 2024],
   basemapSynced,
   activeLayers = [],
+  onOpenStory,
 }) {
   if (!module) {
     return (
@@ -40,6 +44,9 @@ function ModulePanel({
         {headingIcon && <span className="module-icon">{headingIcon}</span>}
       </div>
       <div className="module-content">
+        {onOpenStory && storiesForModule(module.id, data?.selectedFMUs).map((story) => (
+          <StoryHint key={story.slug} story={story} onOpen={onOpenStory} />
+        ))}
         {showYearNote && (
           <div className="module-section">
             <div className="basemap-warning">

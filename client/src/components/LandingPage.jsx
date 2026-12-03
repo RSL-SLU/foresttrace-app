@@ -62,7 +62,7 @@ const PARTNERS = [
 const LANDING_NEWS_COUNT = 4;
 const LANDING_STORIES_COUNT = 2;
 
-function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation, onOpenStory }) {
+function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation, onOpenStory, onOpenOnMap }) {
   const latestNews = useNews().slice(0, LANDING_NEWS_COUNT);
 
   return (
@@ -129,7 +129,7 @@ function LandingPage({ onEnter, onOpenAbout, onOpenNews, onOpenDocumentation, on
         <h2 className="landing-section-heading">Research Told Through Maps</h2>
         <div className="fs-grid">
           {FEATURED_STORIES.slice(0, LANDING_STORIES_COUNT).map((s) => (
-            <StoryCard key={s.slug} story={s} onOpen={onOpenStory} />
+            <StoryCard key={s.slug} story={s} onOpen={onOpenStory} onOpenOnMap={onOpenOnMap} />
           ))}
         </div>
         <button className="landing-section-button" onClick={() => onOpenStory(null)}>
