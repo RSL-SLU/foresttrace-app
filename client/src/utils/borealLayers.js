@@ -13,8 +13,11 @@ const U16_NODATA = 65535;
 const U8_NODATA = 255;
 const CLEAR = [0, 0, 0, 0];
 
-export const ARI_WINDOW_YEARS = 5;
-export const AMBER = [217, 119, 6];   // accumulated (5-year window)
+// Years in the ARI accumulated view, counting the viewed year: (Y - 3, Y]. The
+// two-date AI model compares Y with Y - 3 and is scored against AR [Y - 2, Y],
+// so both describe the same harvests.
+export const ARI_WINDOW_YEARS = 3;
+export const AMBER = [217, 119, 6];   // accumulated
 export const RED = [220, 38, 38];     // annual
 
 function hexToRgb(hex) {
@@ -38,8 +41,7 @@ function rampLut(stops) {
 
 /**
  * ARI ground truth (band 1 = AR_YEAR, 0 = no harvest record). Annual: harvested
- * in `year`; accumulated: harvested in (year - 5, year], as the app's earlier
- * per-year ARI rasters were.
+ * in `year`; accumulated: harvested in (year - ARI_WINDOW_YEARS, year].
  */
 export function ariColorFn(mode, year) {
   const rgba = [...(mode === 'annual' ? RED : AMBER), 255];

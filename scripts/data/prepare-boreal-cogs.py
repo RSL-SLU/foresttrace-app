@@ -63,7 +63,7 @@ FMU_IDS = {
     'wabadowgangnoopming': 'wabadowgangnoopming',
 }
 
-ACC_WINDOW = 5          # years in the accumulated window, as in the app's ARI layer
+ACC_WINDOW = 5          # years in the AI accumulated window (the app's ARI layer uses 3)
 U16_NODATA = 65535
 U8_NODATA = 255
 CHUNK_ROWS = 1024

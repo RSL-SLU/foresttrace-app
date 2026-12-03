@@ -1,5 +1,5 @@
 import {
-  AI_FIRST_YEAR, AI_STATUS_LEGEND, STATUS_COLORS, SCAR_RAMP, BIOMASS_RAMP, BIOMASS_MAX,
+  AI_FIRST_YEAR, AI_STATUS_LEGEND, ARI_WINDOW_YEARS, STATUS_COLORS, SCAR_RAMP, BIOMASS_RAMP, BIOMASS_MAX,
   rampCss, scanfiSnapshot,
 } from '../utils/borealLayers';
 import { CARIBOU_VISIBLE_CLASSES, caribouClassesFor } from '../utils/caribouClasses';
@@ -62,7 +62,7 @@ function MapLegend({
     sections.push(
       <div className="map-legend-group" key="ari">
         <p className="map-legend-heading">Clearcuts · Official Inventory (ARI)</p>
-        {ariAcc && <Item color="#d97706">Accumulated (5-year window)</Item>}
+        {ariAcc && <Item color="#d97706">Accumulated ({ARI_WINDOW_YEARS}-year window)</Item>}
         {ariAnnual && <Item color="#dc2626">Annual (harvested this year)</Item>}
       </div>,
     );

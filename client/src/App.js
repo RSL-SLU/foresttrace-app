@@ -53,7 +53,7 @@ import { TINTED_LAYER_IDS, tintedTileUrl } from './utils/tintedTileProtocol';
 import { summarizeDrawing } from './utils/drawnShapeContext';
 import { getCogCoverage, getTileCoverage, getStaticCogCoverage, getCogVersions } from './utils/clearcutCogCoverage';
 import {
-  ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn,
+  ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn,
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
 import { fetchAlerts, triageAlert, ageDays, ageColor, geometryBounds } from './utils/alerts';
@@ -183,13 +183,6 @@ const RASTER_MULTI_FMU_SOFT_LIMIT = 8;
 const RASTER_RANGE_MODE_LIMIT = 25;
 const PREFERRED_RASTER_REGIONS = ['wabigoon', 'troutlake'];
 
-// Matches WINDOW_YEARS in boreal-canada-mapping's utils/accumulated_clearcut.py
-// (and the ARI COG pipeline's use of it) -- the two repos aren't wired together,
-// so this stays in sync by comment rather than import. Used to filter the
-// "Inspect harvest year" sub-layer to the same window Accumulated Clearcuts is
-// currently showing, rather than every inspectable year in the archive at once.
-const ARI_ACCUMULATED_WINDOW_YEARS = 5;
-
 const MODULES = [
   {
     id: 'clearcut',
@@ -223,7 +216,7 @@ const MODULES = [
         tms: false,
         cogAuthoritative: true,
         // One AR_YEAR raster per FMU covers every year: accumulated = harvested
-        // in the last ARI_ACCUMULATED_WINDOW_YEARS (boreal-canada-mapping
+        // in the last ARI_WINDOW_YEARS (boreal-canada-mapping
         // handoff 2026-10-09; prepared by scripts/data/prepare-boreal-cogs.py).
         cog: { prefix: 'ari-ground-truth-v1', static: true, colorFn: (year) => ariColorFn('accumulated', year) },
       },
@@ -255,7 +248,7 @@ const MODULES = [
         vectorSourceLayer: 'harvest',
         color: '#FF1493',
         parentLayerId: 'clearcut-accumulated',
-        // Filters features to (year - ARI_ACCUMULATED_WINDOW_YEARS, year] --
+        // Filters features to (year - ARI_WINDOW_YEARS, year] --
         // the same window the accumulated raster is showing -- rather than
         // every inspectable year in the archive at once.
         yearFilterField: 'YRDEP',
@@ -1650,7 +1643,7 @@ function App() {
             color: layer.color,
             filter: layer.yearFilterField
               ? ['all',
-                  ['>', ['get', layer.yearFilterField], moduleYear - ARI_ACCUMULATED_WINDOW_YEARS],
+                  ['>', ['get', layer.yearFilterField], moduleYear - ARI_WINDOW_YEARS],
                   ['<=', ['get', layer.yearFilterField], moduleYear]]
               : undefined,
           });
