@@ -23,6 +23,11 @@
  *         CLEARCUT_RESULTS_DIR  default: $BOREAL_REPO_DIR/results
  *         PYTHON                default: python (point it at the pipeline's env if needed)
  *
+ *   ari       -> client/public/data/ari_stats.json (harvest records, all FMUs)
+ *       Counts the published ari-ground-truth-v1 COGs; needs rasterio.
+ *         VERCEL_BLOB_BASE_URL  from .env.vercel
+ *         PYTHON                as above
+ *
  *   wildfire  -> wildfire_stats.json and wildfire_years.json
  *         WILDFIRE_PLAN_CSV     the NBAC tiler's plan CSV (areas per region/year)
  *         WILDFIRE_TILES_DIR    the NBAC output tiles folder (which years exist)
@@ -40,6 +45,7 @@ const { spawnSync } = require('child_process');
 
 // Repo root: this file lives in scripts/<group>/.
 const ROOT = path.resolve(__dirname, '..', '..');
+try { require('dotenv').config({ path: path.join(ROOT, '.env.vercel') }); } catch (_) {}
 try { require('dotenv').config({ path: path.join(ROOT, '.env') }); } catch (_) {}
 try { require('dotenv').config({ path: path.join(ROOT, 'client', '.env') }); } catch (_) {}
 
@@ -47,15 +53,16 @@ const DATA_DIR = path.join(ROOT, 'client', 'public', 'data');
 
 /**
  * Which module a COG prefix belongs to, or null when it has no stats of its own.
- * ARI ground truth is excluded: the clearcut chart is computed from the model's
- * rasters, and nothing computes ARI hectares yet.
+ * The per-year ARI products are excluded: ari_stats.json is counted from the
+ * ari-ground-truth COGs, which replaced them on the map.
  */
 function moduleForPrefix(prefix) {
   const product = prefix.replace(/^\/*(cogs\/)?/, '').split('/')[0];
   if (/^clearcut-.*-ari$/.test(product)) return null;
+  if (product.startsWith('ari-ground-truth')) return 'ari';
   // boreal-canada-mapping handoff products (scripts/data/prepare-boreal-cogs.py):
   // no chart-stats generator for them yet
-  if (/^(clearcut-status|ari-ground-truth|logging-scars|scanfi)/.test(product)) return null;
+  if (/^(clearcut-status|logging-scars|scanfi)/.test(product)) return null;
   if (product.startsWith('clearcut')) return 'clearcut';
   if (product.startsWith('wildfire')) return 'wildfire';
   if (product.startsWith('caribou')) return 'caribou';
@@ -96,6 +103,14 @@ const MODULES = {
     run(process.execPath, [path.join(__dirname, 'generate-wildfire-stats.js'), process.env.WILDFIRE_PLAN_CSV]);
     run(process.execPath, [path.join(__dirname, 'generate-wildfire-years.js'), process.env.WILDFIRE_TILES_DIR]);
     return { updated: ['wildfire_stats.json', 'wildfire_years.json'] };
+  },
+
+  ari({ regions = [], extraArgs = [] }) {
+    const base = process.env.VERCEL_BLOB_BASE_URL;
+    if (!base) return { skipped: 'set VERCEL_BLOB_BASE_URL in .env.vercel' };
+    run(process.env.PYTHON || 'python', [path.join(__dirname, 'generate-ari-stats.py'), '--base', base,
+      ...regions.flatMap((r) => ['--region', r]), ...extraArgs]);
+    return { updated: ['ari_stats.json'] };
   },
 
   caribou() {

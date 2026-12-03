@@ -16,6 +16,7 @@ import {
 import { DATA_BASE_URL } from '../config';
 import { getCogCoverage } from '../utils/clearcutCogCoverage';
 import { REGION_LABELS } from '../utils/borealLayers';
+import AriHarvestStats from './AriHarvestStats';
 
 const CLEARCUT_YEARS = [2010, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
 
@@ -512,11 +513,23 @@ function ClearcutDetection({ data }) {
         </details>
       </div>
 
+      {/* Each source's own figures: harvest records and model detections are
+          different measurements and never share a number. */}
+      {clearcutSources.includes('ari') && (
+        <AriHarvestStats
+          regions={regions}
+          year={selectedYear}
+          years={CLEARCUT_YEARS}
+          regionAreaHa={regionAreaHa}
+        />
+      )}
+
+      {clearcutSources.includes('ml') && (<>
       <div className="module-section">
-        <h3>Detection Results ({selectedYear})</h3>
+        <h3>AI Model Results ({selectedYear})</h3>
         {clearcutPercent !== null ? (
           <div className="stat-item">
-            <div className="stat-label">Clearcut Area</div>
+            <div className="stat-label">Clearcut area (AI model, 5-year window)</div>
             <div className="stat-value">{clearcutPercent}%</div>
             <div className="stat-bar">
               <div className="stat-fill" style={{ width: `${Math.min(100, clearcutPercent)}%` }} />
@@ -528,13 +541,13 @@ function ClearcutDetection({ data }) {
           </div>
         ) : (
           <p className="no-data">
-            {regionAreaHa === null ? 'Loading region boundary…' : 'No clearcut data for this region/year.'}
+            {regionAreaHa === null ? 'Loading region boundary…' : 'No AI model figures for this region/year.'}
           </p>
         )}
       </div>
 
       <div className="module-section">
-        <h3>Annual vs Accumulated Clearcut Area — Timeline</h3>
+        <h3>AI Model — Annual vs Accumulated Timeline</h3>
         {loading && <div className="biomass-chart-status">Loading…</div>}
         <div className="biomass-chart">
           <ResponsiveContainer width="100%" height={220}>
@@ -635,13 +648,14 @@ function ClearcutDetection({ data }) {
           <div className="biomass-chart-status">Could not load clearcut_stats.json — check console.</div>
         )}
         {!fetchError && !hasData && !loading && (
-          <div className="biomass-chart-status">No clearcut tile data found for this region.</div>
+          <div className="biomass-chart-status">No AI model figures for this region.</div>
         )}
         <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>
-          Area from leaf-level tiles · {selectedSensor.toUpperCase()}
+          Area detected by the AI model · {selectedSensor.toUpperCase()}
           · Error bars: precision/recall from validation notebooks (fallback ±{(FALLBACK_UNCERTAINTY * 100).toFixed(0)}%)
         </div>
       </div>
+      </>)}
       </>)}
 
       {lagApplies && <ReportingLagPanel lag={data.lag} />}

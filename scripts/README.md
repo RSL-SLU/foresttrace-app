@@ -40,7 +40,7 @@ node scripts/stats/refresh-stats.js wildfire
 |---|---|---|---|
 | Clearcut (AI model) | `clearcut_stats.json` | `compute_clearcut_stats_cog.py` in **boreal-canada-mapping**, from the classified rasters the COGs are made from | `BOREAL_REPO_DIR`, `CLEARCUT_RESULTS_DIR` (default: sibling repo and its `results/`), `PYTHON` (an environment with rasterio) |
 | Wildfire | `wildfire_stats.json`, `wildfire_years.json` | `stats/generate-wildfire-stats.js`, `stats/generate-wildfire-years.js` | `WILDFIRE_PLAN_CSV`, `WILDFIRE_TILES_DIR` |
-| Clearcut (ARI inventory) | — | none; the chart uses the AI model's stats | — |
+| Clearcut (ARI inventory) | `ari_stats.json` | `stats/generate-ari-stats.py`, from the published `ari-ground-truth-v1` COGs | `VERCEL_BLOB_BASE_URL`, `PYTHON` (an environment with rasterio) |
 | Caribou | `caribou_stats.json`, `caribou_years.json` | none in either repo; update by hand | — |
 
 The stats files are served from the deployment, so **commit and push** them to
