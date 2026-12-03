@@ -9,6 +9,7 @@ import { CLEARCUT_CLASSES, DEFAULT_VISIBLE_CLASSES, CLEARCUT_CLASS_ID } from '..
 import { ensureTintedProtocol, onTintActivity } from '../utils/tintedTileProtocol';
 import { processTile } from '../utils/tileWorkerClient';
 import { describeStatus } from '../utils/borealLayers';
+import { densityColorExpression } from '../utils/ariDensity';
 import { LAG_CLASSES } from '../utils/reportingLag';
 import SitePhotoModal from './SitePhotoModal';
 
@@ -492,6 +493,8 @@ function DrawingTools({ onCreate, onChange, onAsk, onWatch, onClear, proposedFea
  */
 const EMPTY_OPACITY = {};
 
+const EMPTY_LAYERS = [];
+
 const RASTER_PAINT = (opacity) => ({
   'raster-opacity': opacity,
   'raster-resampling': 'nearest',
@@ -844,6 +847,8 @@ function MapLibreMap({
   fieldSitesGeoJson = null,
   // Reporting-lag blocks (reportingLag.js): polygons with lag/lagClass/years
   lagGeoJson = null,
+  // Harvest density cells when zoomed out (ariDensity.js densityLevels)
+  densityLevels = EMPTY_LAYERS,
   selectedAlertId = null,
   onAlertClick = null,
 }) {
@@ -1152,6 +1157,22 @@ function MapLibreMap({
         </Source>
       ))}
 
+      {densityLevels.map((level) => (
+        <Source key={level.factor} id={`density-${level.factor}`} type="geojson" data={level.data}>
+          <Layer
+            id={`density-fill-${level.factor}`}
+            type="fill"
+            minzoom={level.minzoom}
+            maxzoom={level.maxzoom}
+            paint={{
+              'fill-color': densityColorExpression(level.mode),
+              'fill-opacity': Math.min(0.9, 1.5 * rasterOpacity * (moduleOpacity.clearcut ?? 1)),
+              'fill-antialias': false,
+            }}
+          />
+        </Source>
+      ))}
+
       {cogLayers.map((layer) => (
         <Source
           key={layer.id}
@@ -1165,6 +1186,7 @@ function MapLibreMap({
           <Layer
             id={`cog-layer-${layer.id}`}
             type="raster"
+            minzoom={layer.minZoom ?? 0}
             paint={RASTER_PAINT(layer.opacity ?? rasterOpacity * (moduleOpacity[layer.moduleId] ?? 1))}
           />
         </Source>

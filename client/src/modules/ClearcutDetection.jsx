@@ -513,6 +513,22 @@ function ClearcutDetection({ data }) {
         </details>
       </div>
 
+      {data?.density?.available && clearcutSources.includes('ari') && (
+        <div className="module-section">
+          <label className="switch range-switch" htmlFor="harvest-density-toggle">
+            <span className="range-name">Harvest density grid when zoomed out</span>
+            <input
+              id="harvest-density-toggle"
+              type="checkbox"
+              role="switch"
+              checked={data.density.on}
+              onChange={data.density.toggle}
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+      )}
+
       {/* Each source's own figures: harvest records and model detections are
           different measurements and never share a number. */}
       {clearcutSources.includes('ari') && (

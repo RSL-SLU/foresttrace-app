@@ -23,7 +23,7 @@
  *         CLEARCUT_RESULTS_DIR  default: $BOREAL_REPO_DIR/results
  *         PYTHON                default: python (point it at the pipeline's env if needed)
  *
- *   ari       -> client/public/data/ari_stats.json (harvest records, all FMUs)
+ *   ari       -> client/public/data/ari_stats.json, ari_density.json (harvest records, all FMUs)
  *       Counts the published ari-ground-truth-v1 COGs; needs rasterio.
  *         VERCEL_BLOB_BASE_URL  from .env.vercel
  *         PYTHON                as above
@@ -110,7 +110,10 @@ const MODULES = {
     if (!base) return { skipped: 'set VERCEL_BLOB_BASE_URL in .env.vercel' };
     run(process.env.PYTHON || 'python', [path.join(__dirname, 'generate-ari-stats.py'), '--base', base,
       ...regions.flatMap((r) => ['--region', r]), ...extraArgs]);
-    return { updated: ['ari_stats.json'] };
+    // The grid is always rebuilt whole: it has no per-FMU update or dry run
+    if (extraArgs.includes('--dry-run')) return { updated: ['ari_stats.json'] };
+    run(process.env.PYTHON || 'python', [path.join(__dirname, 'generate-ari-density.py'), '--base', base]);
+    return { updated: ['ari_stats.json', 'ari_density.json'] };
   },
 
   caribou() {

@@ -5,6 +5,7 @@ import {
 import { CARIBOU_VISIBLE_CLASSES, caribouClassesFor } from '../utils/caribouClasses';
 import { ALERT_AGE_BUCKETS, ageColor } from '../utils/alerts';
 import { wildfireColorFor } from '../utils/wildfireClasses';
+import { densityLegend } from '../utils/ariDensity';
 import { LAG_CLASSES } from '../utils/reportingLag';
 
 // The original biomass-density PNGs, low to high (was a vertical bar in BiomassModule)
@@ -50,7 +51,7 @@ function Ramp({ background, labels }) {
  * `layers` is the effective { moduleId: layerId[] } the map renders from.
  */
 function MapLegend({
-  layers, year, minConfidence, onMinConfidenceChange, scarsPersistentOnly, fieldSitesOn = false, lagOn = false, caribouSingleHue = false, basemapMode = 'light',
+  layers, year, minConfidence, onMinConfidenceChange, scarsPersistentOnly, fieldSitesOn = false, lagOn = false, densityMode = null, caribouSingleHue = false, basemapMode = 'light',
 }) {
   const on = (moduleId, layerId) => (layers[moduleId] || []).includes(layerId);
   const sections = [];
@@ -64,6 +65,14 @@ function MapLegend({
         <p className="map-legend-heading">Clearcuts · Official Inventory (ARI)</p>
         {ariAcc && <Item color="#d97706">Accumulated ({ARI_WINDOW_YEARS}-year window)</Item>}
         {ariAnnual && <Item color="#dc2626">Annual (harvested this year)</Item>}
+        {densityMode && (
+          <>
+            <p className="map-legend-note-muted">
+              Zoomed out: % of each cell harvested {densityMode === 'annual' ? 'this year' : `in ${ARI_WINDOW_YEARS} years`}. Zoom in for the clearcuts themselves.
+            </p>
+            {densityLegend(densityMode).map((c) => <Item key={c.label} color={c.color}>{c.label}</Item>)}
+          </>
+        )}
       </div>,
     );
   }

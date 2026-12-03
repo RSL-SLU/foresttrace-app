@@ -59,6 +59,7 @@ import {
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
 import { fetchAlerts, triageAlert, ageDays, ageColor, geometryBounds } from './utils/alerts';
+import { loadAriDensity, densityLevels, PATCH_MIN_ZOOM } from './utils/ariDensity';
 import { computeReportingLag, reportingLagRegions } from './utils/reportingLag';
 import { scanfiOnlyRegions } from './utils/cogFinder';
 import { computeClearcutDrawingPresence } from './utils/clearcutDrawingStats';
@@ -177,6 +178,7 @@ const CARIBOU_RANGE_TILE_URL = `${TILES_BASE_URL}/tiles/wildlife/caribou-range/{
 // province-wide view worth having.
 const MAP_MIN_ZOOM = 4;
 const RASTER_MULTI_FMU_SOFT_LIMIT = 8;
+const ARI_PREFIX = 'ari-ground-truth-v1';
 // Caribou range mode gets a higher ceiling than the general one above. That
 // limit exists to contain the per-tile recolouring in RasterTileLayer, and
 // habitat tiles are pre-coloured -- they return early out of that path
@@ -1058,6 +1060,8 @@ function App() {
       }
     })();
   }, [lagOn, selectedFMUs, lagSupported]);
+  const [densityOn, setDensityOn] = useState(true);
+  const [densityGrid, setDensityGrid] = useState(null);
   const lagGeoJson = useMemo(() => (lagOn ? {
     type: 'FeatureCollection',
     features: selectedFMUs.flatMap((r) => lagResults[r]?.blocks || []),
@@ -1637,6 +1641,25 @@ function App() {
     [scarsPersistentOnly, aiMinConfidence],
   );
 
+  // Harvest density cells (ariDensity.js), in place of the patches when zoomed
+  // out. Until the file loads, or if it can't, the patches draw at every zoom.
+  const clearcutLayerIds = effectiveActiveLayers.clearcut || [];
+  const densityMode = ['accumulated', 'annual'].find((m) => clearcutLayerIds.includes(`clearcut-${m}`)) || null;
+  useEffect(() => {
+    if (!USE_MAPLIBRE || !densityOn || !densityMode || densityGrid) return;
+    loadAriDensity().then(setDensityGrid).catch((err) => console.error('[AriDensity]', err));
+  }, [densityOn, densityMode, densityGrid]);
+  const densityActive = Boolean(USE_MAPLIBRE && densityOn && densityMode && densityGrid);
+  // Harvest records skip the multi-FMU limit with the grid on: no notice if
+  // nothing else is drawn
+  const onlyUnlimitedLayers = densityActive && Object.values(effectiveActiveLayers).flat()
+    .every((id) => ['clearcut-accumulated', 'clearcut-annual', 'clearcut-harvest-year-ari'].includes(id));
+  const densityYear = moduleYears.clearcut || selectedYear;
+  const densityCells = useMemo(
+    () => (densityActive ? densityLevels(densityGrid, selectedFMUs, densityMode, densityYear) : undefined),
+    [densityActive, densityGrid, selectedFMUs, densityMode, densityYear],
+  );
+
   const maplibreLayers = useMemo(() => {
     if (!USE_MAPLIBRE) return { rasterLayers: [], cogLayers: [] };
 
@@ -1692,6 +1715,11 @@ function App() {
           layerRegions = selectedRanges;
         } else if (layer.id === 'caribou-habitat') {
           layerRegions = caribouRasterRegions;
+        } else if (densityActive && layer.cog?.prefix === ARI_PREFIX) {
+          // Below PATCH_MIN_ZOOM the density cells stand in, so only tiles in a
+          // close-up view load and the multi-FMU limit isn't needed: without
+          // this, zooming into the ninth FMU would go from shaded to empty.
+          layerRegions = prioritizedRasterRegions;
         } else {
           layerRegions = rasterRegions;
         }
@@ -1722,7 +1750,7 @@ function App() {
             const coverage = cogCoverageByPrefix[c.static ? `static:${c.prefix}` : c.prefix];
             if (!coverage) return;
             if (c.static ? !coverage.has(region) : !coverage.has(`${region}_${renderYear}`)) return;
-            if (c.yearIndependent && frameIdx > 0) return;
+            if (frameIdx > 0 && (c.yearIndependent || !rasterRegions.includes(region))) return;
             const fileUrl = c.static
               ? versionCogUrl(
                 `${COG_BASE_URL}/cogs/${c.prefix}/${region}.tif`,
@@ -1740,6 +1768,7 @@ function App() {
               id: c.yearIndependent ? `${variant}-${region}` : `${layer.id}-${region}-${renderYear}`,
               url: `${fileUrl}${fileUrl.includes('?') ? '&' : '?'}v=${variant}`,
               opacity: c.yearIndependent ? undefined : layerOpacity,
+              minZoom: densityActive && c.prefix === ARI_PREFIX ? PATCH_MIN_ZOOM : undefined,
               colorFunction: c.colorFn(renderYear, layerOptions),
               outline: layer.cogOutline ? layer.id : undefined,
               // Click-to-read: the map decodes this layer's pixel values
@@ -1904,7 +1933,7 @@ function App() {
     return { rasterLayers, cogLayers, vectorLayers };
   }, [effectiveActiveLayers, rasterRegions, caribouRasterRegions, selectedRanges, layerOptions,
       moduleYears, selectedYear, cogCoverageByPrefix, cogVersions, multiModule, basemapMode,
-      clearcutRegions, tileCoverage, playing, timelineYears]);
+      clearcutRegions, tileCoverage, playing, timelineYears, densityActive, prioritizedRasterRegions]);
 
   // What the AI agent needs to answer "what's in here" across every layer the
   // user has switched on, not just the module currently in front. Names rather
@@ -1960,6 +1989,8 @@ function App() {
     onToggleClearcutSource: handleToggleClearcutSource,
     // Selected FMUs with no harvest records or AI model, only SCANFI and scars
     scanfiOnlyRegions: selectedFMUs.filter((r) => scanfiOnly.includes(r)),
+    // Harvest density cells when zoomed out (utils/ariDensity.js)
+    density: { available: USE_MAPLIBRE, on: densityOn, toggle: () => setDensityOn((v) => !v) },
     // Harvest the AI saw before the inventory recorded it (utils/reportingLag.js)
     lag: {
       on: lagOn,
@@ -2227,7 +2258,7 @@ function App() {
         <div className="map-center">
           <FMUSelector values={selectedFMUs} onChange={setSelectedFMUs} />
 
-          {shouldLimitRasterRegions && (
+          {shouldLimitRasterRegions && !onlyUnlimitedLayers && (
             <div className="performance-notice" role="status" aria-live="polite">
               <span>
                 Showing raster tiles for {RASTER_MULTI_FMU_SOFT_LIMIT} of {selectedFMUs.length} selected areas
@@ -2297,6 +2328,7 @@ function App() {
               scarsPersistentOnly={scarsPersistentOnly}
               fieldSitesOn={fieldSitesOn && Boolean(fieldSites?.features?.length)}
               lagOn={Boolean(lagGeoJson?.features?.length)}
+              densityMode={densityActive ? densityMode : null}
               caribouSingleHue={multiModule}
               basemapMode={basemapMode}
             />
@@ -2388,6 +2420,7 @@ function App() {
                 alertsGeoJson={alertsGeoJson}
                 fieldSitesGeoJson={fieldSitesOn ? fieldSites : null}
                 lagGeoJson={lagGeoJson}
+                densityLevels={densityCells}
                 selectedAlertId={selectedAlertId}
                 onAlertClick={handleAlertClick}
               />
