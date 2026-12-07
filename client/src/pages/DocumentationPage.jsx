@@ -2,16 +2,21 @@ import { useState, useEffect, useRef } from 'react';
 import '../styles/infopage.css';
 
 const NAV_ITEMS = [
+  { id: 'overview',  label: 'What is on the map' },
   { id: 'clearcut',  label: 'Clearcut Detection' },
+  { id: 'scars',     label: 'Logging Scars & Reporting Lag' },
   { id: 'alerts',    label: 'Disturbance Alerts' },
+  { id: 'biomass',   label: 'Biomass (SCANFI)' },
+  { id: 'wildfire',  label: 'Wildfire' },
+  { id: 'caribou',   label: 'Caribou Habitat' },
   { id: 'imagery',   label: 'Satellite Imagery' },
   { id: 'training',  label: 'Training Data' },
   { id: 'model',     label: 'Model Architecture' },
-  { id: 'biomass',   label: 'Biomass Estimation' },
-  { id: 'tiles',     label: 'Tile Architecture' },
   { id: 'ai',        label: 'AI Assistant' },
-  { id: 'auth',      label: 'Accounts & Security' },
+  { id: 'stories',   label: 'Stories' },
+  { id: 'tiles',     label: 'Data Delivery' },
   { id: 'stats',     label: 'Area Statistics' },
+  { id: 'auth',      label: 'Accounts & Security' },
   { id: 'crs',       label: 'Coordinate System' },
   { id: 'oss',       label: 'Open Source' },
 ];
@@ -33,7 +38,7 @@ function DefTable({ rows }) {
 
 // initialSection: a section id to open at, from a link such as ?docs=alerts
 function DocumentationPage({ onBack, initialSection = null }) {
-  const [active, setActive] = useState(initialSection || 'clearcut');
+  const [active, setActive] = useState(initialSection || 'overview');
   const refs   = useRef({});
   const box    = useRef(null);
 
@@ -81,76 +86,114 @@ function DocumentationPage({ onBack, initialSection = null }) {
           <p className="infopage-tag">Documentation</p>
           <h1 className="infopage-title">Technical Documentation</h1>
           <p className="infopage-lead">
-            Details on datasets, processing methods, tile architecture, and statistical
-            approaches used in the ForestTrace platform.
+            The datasets behind each map layer, how they were processed, how accurate they are,
+            and how the figures in the panels are calculated.
           </p>
+          <hr className="infopage-divider" />
+
+          {/* ── Overview ── */}
+          <div id="overview" ref={s('overview')} className="infopage-section">
+            <h2>What Is on the Map</h2>
+            <p>
+              ForestTrace covers Ontario’s 39 Forest Management Units (FMUs). Coverage differs by
+              layer, because each comes from a different source:
+            </p>
+            <DefTable rows={[
+              ['Harvest records',   'Official clearcut records (Ontario Annual Reports), 2002–2024, all 39 FMUs.'],
+              ['AI clearcut model', 'Satellite detections, 2015–2025, in 4 FMUs: Wabigoon, Dog River-Matawin, Gordon Cosens and Bancroft-Minden.'],
+              ['Logging scars',     'Harvested stands whose biomass has not recovered, in 9 FMUs (the four above plus five Wildlands League study FMUs).'],
+              ['Biomass',           'NRCan SCANFI v2 above-ground biomass, 2015, 2020 and 2025, across all of Ontario.'],
+              ['Wildfire',          'Burned area from the National Burned Area Composite (NBAC), 2010–2025.'],
+              ['Caribou habitat',   'Core habitat by caribou range or FMU, 2015–2025.'],
+              ['Disturbance alerts','Recent forest-cover loss; currently demonstration data (see Disturbance Alerts).'],
+            ]} />
+            <p>
+              Each page of the app has its own link (for example <code>?page=stories</code>), and so
+              does each documentation section (<code>?docs=alerts</code>), so you can share them directly.
+            </p>
+          </div>
+
           <hr className="infopage-divider" />
 
           {/* ── 1. Clearcut Detection ── */}
           <div id="clearcut" ref={s('clearcut')} className="infopage-section">
             <h2>Clearcut Detection</h2>
             <p>
-              Annual clearcut mapping uses a 6-class deep-learning segmentation model trained on
-              multi-spectral satellite composites. Each year's output is a binary clearcut mask
-              stored as XYZ raster tiles and summarised as per-region hectare values with
-              precision/recall uncertainty bounds derived from spatially-blocked validation.
+              Two independent sources, chosen under <strong>Clearcut Sources</strong> in the panel:
+              official harvest records (filled areas) and AI model estimates (outlines). Both can be on
+              at once to compare them. They are different measurements, so the panel gives each its own
+              figures and never adds them together.
             </p>
+
+            <p className="docs-subsection-title">Official harvest records (ARI)</p>
             <DefTable rows={[
-              ['Detection method',  'Supervised semantic segmentation with a compact U-Net encoder-decoder. Each pixel is assigned one of six classes; only the Clearcut class is exported for display.'],
-              ['Primary sensor',    'Harmonized Landsat and Sentinel-2 (HLS v2), 30 m, 2016–2024.'],
-              ['2025 sensor',       'Planet NICFI PlanetScope, 3 m (separate model and pipeline; see Satellite Imagery section).'],
-              ['2015 baseline',     'Landsat 8 OLI only, 30 m; single-sensor, not directly comparable to HLS years.'],
-              ['Temporal range',    '2010–2025 (annual). 2010 (Landsat 5 TM) and 2015 (Landsat 8 only) predate the full HLS record and are labelled in the in-app timeline accordingly. AI status layers start in 2015; 2010 shows official harvest records only.'],
-              ['Output',            'Binary clearcut mask per year, stored as PNG tiles (XYZ scheme, zoom 6–14), clipped to FMU boundaries.'],
-              ['Model (Wabigoon)',  'Since November 2026, Wabigoon 2019–2025 uses a two-date U-Net: each year Y is compared with the composite three years earlier (Y−3), after radiometric normalization of both composites onto the training years\' levels. One model, trained once on 2022 imagery, is applied to every year. 2015–2018 (no earlier composite to pair with) and the other FMUs still use the single-date model.'],
-              ['Accuracy',          'Per-year precision, recall, F1, and IoU are stored alongside area values, scored on spatially held-out test blocks against official harvest records (a clearcut in year Y = a harvest recorded in Y−2…Y). Wabigoon F1 for 2019–2025 ranges from 0.36 to 0.92: highest in 2022 (the training year) and 2019, lowest in 2021, 2024 and 2025, where most false alarms are harvests from the comparison year (Y−3) that still look freshly cut. Scores count only labelled pixels, so they flatter precision. Uncertainty bars in the timeline are asymmetric: lower bound from precision, upper from recall.'],
+              ['Source',      'Ontario Annual Report harvest blocks (MNRF), regular clearcuts only (SILVSYS = CC, HARVCAT = REGULAR), by year of harvest (AR_YEAR).'],
+              ['Coverage',    'All 39 FMUs, harvests from 2002 to 2024. Later years have no records yet.'],
+              ['Annual',      'Stands harvested in the selected year.'],
+              ['Accumulated', 'Stands harvested in the selected year or the two before it (a 3-year window), the same window the AI model is scored against. A year near the end of the records has an incomplete window, and the panel says so.'],
+              ['Zoomed out',  'Clearcuts are too small to see at province scale, so the map first shows a grid shaded by the share of each cell harvested. Cells are about 26 km wide at the widest zoom, then 13 km and 6.5 km, and the clearcuts themselves appear when you zoom in further. Cells only count the selected FMUs; cells that barely touch them are left out. The grid can be switched off in the panel.'],
+              ['Harvest year','In Wabigoon, Inspect harvest year shows each harvest block with its year when clicked.'],
+              ['Figures',     'Hectares are counted from the same rasters the map draws, so the panel and the map agree. Percentages are of the selected FMUs’ total area.'],
             ]} />
 
-            <p className="docs-subsection-title">Annual vs accumulated</p>
-            <p>
-              The timeline stacks two quantities that partition the accumulated total exactly.
-              <strong> New clearcut</strong> is area standing this year that was not standing last
-              year; <strong>historical</strong> is area that was already standing and still is.
-              Together they sum to <strong>accumulated</strong> — standing clearcut as of that year.
-            </p>
-            <p>
-              A third series, the raw per-year classification, records every pixel the model
-              judged cut-looking in that year. It is not shown in the timeline: most of those
-              pixels were already standing clearcut from earlier years, so plotting it against
-              accumulated would conceal how much was genuinely new.
-            </p>
+            <p className="docs-subsection-title">AI model estimates</p>
+            <DefTable rows={[
+              ['Coverage',    'Wabigoon, Dog River-Matawin, Gordon Cosens and Bancroft-Minden, 2015–2025. Before 2015 the map shows harvest records only.'],
+              ['Models',      'Wabigoon has a model trained on its own imagery; Dog River-Matawin uses the Wabigoon model (same ecozone, transfer validated); Gordon Cosens and Bancroft-Minden have their own models. Bancroft-Minden is the least certain: few harvest records to train and validate against.'],
+              ['Status',      'Provisional (amber): a model detection only. Confirmed by a harvest record (deep red). Confirmed by persistence (purple): the model flagged it again in a later year. Each pixel is shown as it was known in the selected year, so stepping through the timeline shows detections being confirmed.'],
+              ['Confidence',  'Provisional outlines fade with the model’s confidence. The legend slider hides provisional detections below a chosen confidence; confirmed ones always show. Clicking a stand reads its status.'],
+              ['Annual',      'Detections new in the selected year, not flagged in the four years before.'],
+              ['Accumulated', 'Detections from the selected year and the four before it (a 5-year window), keeping the strongest status for each pixel.'],
+              ['Wabigoon model', 'Since November 2026, Wabigoon 2019–2025 uses a two-date U-Net: each year Y is compared with the composite three years earlier (Y−3), after radiometric normalization of both composites onto the training years\' levels. One model, trained once on 2022 imagery, is applied to every year. 2015–2018 (no earlier composite to pair with) and the other FMUs still use the single-date model.'],
+              ['Accuracy',    'Per-year precision, recall, F1 and IoU, scored on spatially held-out test blocks against official harvest records (a clearcut in year Y = a harvest recorded in Y−2…Y). Wabigoon F1 for 2019–2025 ranges from 0.36 to 0.92: highest in 2022 (the training year) and 2019, lowest in 2021, 2024 and 2025, where most false alarms are harvests from the comparison year (Y−3) that still look freshly cut. Scores count only labelled pixels, so they flatter precision.'],
+              ['Known weak spots', 'Wabigoon 2016 has no earlier composite to compare with and the worst sensor contamination; its clearcut rate reads about double its neighbours’. Bancroft-Minden figures are indicative only.'],
+            ]} />
 
-            <p className="docs-subsection-title">The accumulation rule</p>
+            <p className="docs-subsection-title">AI timeline chart</p>
             <p>
-              A pixel counts as standing clearcut when it was detected in{' '}
-              <strong>two consecutive years</strong> inside a rolling 5-year window, or when it was
-              detected in the current year. Regrowth therefore drops out instead of accumulating
-              forever, and a single-year detection — what a false positive looks like — cannot
-              enter on its own.
-            </p>
-            <p>
-              Corroboration must be consecutive rather than merely twice in the window: a pixel seen
-              in 2019 and again in 2023 does not vouch for the four years between. Expiry follows
-              from the window — a pair stops qualifying once its earlier year falls outside it. The
-              newest year is the exception, admitted uncorroborated because no later year exists yet
-              to confirm it; that year therefore carries the full single-year false-positive rate,
-              which its error bars reflect.
-            </p>
-            <p>
-              Early years draw on fewer than five years of observations and read low for that reason
-              alone. They are shaded in the timeline rather than hidden — they are real
-              measurements, just not readable as a trend against mature years. Compare unshaded
-              years, or use the new-clearcut series.
+              The chart in the AI section splits accumulated clearcut into <strong>new</strong> (not
+              detected the year before) and <strong>historical</strong> (still standing from earlier
+              years). Error bars are asymmetric: the lower bound comes from precision, the upper from
+              recall. Years near the start of the record have fewer than five years in their window and
+              read low for that reason alone; they are shaded rather than hidden.
             </p>
 
             <p className="docs-subsection-title">Sensor comparability</p>
             <p>
               2010 used <strong>Landsat 5 TM</strong> and 2015 used{' '}
               <strong>Landsat 8 OLI only</strong> (HLS L30, before Sentinel-2 was available), so
-              neither matches the dual-sensor HLS record from 2016 onward. Their area estimates are not directly comparable to
-              later years and are excluded from the trend fit. 2015 additionally serves as the
-              baseline of the accumulated series, and 2010 has no adjacent year in the record
-              (2011–2014 do not exist), so it can never be corroborated and stands alone.
+              neither matches the dual-sensor HLS record from 2016 onward. Their area estimates are not
+              directly comparable to later years and are excluded from the trend fit.
+            </p>
+          </div>
+
+          <hr className="infopage-divider" />
+
+          {/* ── Logging scars, field sites, reporting lag ── */}
+          <div id="scars" ref={s('scars')} className="infopage-section">
+            <h2>Logging Scars &amp; Reporting Lag</h2>
+            <p className="docs-subsection-title">Logging scars</p>
+            <DefTable rows={[
+              ['What',       'Harvested stands whose biomass has not recovered: SCANFI biomass compared with stands of the same age, at the 2015, 2020 and 2025 snapshots. Darker means further below its peers.'],
+              ['Which stands','Only stands with a 2002–2010 harvest record, old enough (15+ years) to judge.'],
+              ['Persistent', 'Stands flagged at two or more snapshots. A stand flagged once may just be a poor year; the panel can show persistent ones only.'],
+              ['Coverage',   '9 FMUs: the four AI-model FMUs and Black Spruce, Caribou, English River, Lac Seul and Wabadowgang Noopming.'],
+            ]} />
+            <p className="docs-subsection-title">Field-verified logging scars</p>
+            <p>
+              Sites from Wildlands League (<a href="https://loggingscars.ca" target="_blank" rel="noopener noreferrer">loggingscars.ca</a>)
+              where roads and landings from clearcut logging left productive forest barren. The scar layer
+              is an independent estimate: it does not validate these sites, and they do not validate it.
+              Flags near the sites are about as common as near random points in the same FMUs.
+            </p>
+            <p className="docs-subsection-title">Reporting lag</p>
+            <p>
+              Harvest that the AI model saw from space a year or more before it appeared in the harvest
+              records, in FMUs that have both. A gap of 1–3 years fits a late report. At 4 or more years
+              it can still be a long reporting delay, but another disturbance before the harvest, or a
+              model error, become as likely. The first AI year is a baseline and left out, and detections
+              after the last record year cannot show a lag yet. Areas come from ~100 m overviews and are
+              approximate.
             </p>
           </div>
 
@@ -341,28 +384,62 @@ function DocumentationPage({ onBack, initialSection = null }) {
 
           <hr className="infopage-divider" />
 
-          {/* ── 5. Biomass Estimation ── */}
+          {/* ── Biomass ── */}
           <div id="biomass" ref={s('biomass')} className="infopage-section">
-            <h2>Biomass Estimation</h2>
+            <h2>Biomass (SCANFI)</h2>
+            <p>
+              Above-ground tree biomass from Natural Resources Canada’s SCANFI v2 (Spatialized
+              CAnadian National Forest Inventory, Guindon et al., 2026). SCANFI estimates forest
+              attributes from Landsat time series, calibrated on National Forest Inventory ground plots.
+            </p>
             <DefTable rows={[
-              ['Data source',         'SAR (Synthetic Aperture Radar) and optical imagery fusion.'],
-              ['Variable',            'Above-Ground Biomass (AGB) in Mg/ha.'],
-              ['Spatial resolution',  '30 m.'],
-              ['Method',              'Machine-learning regression calibrated against field plots and airborne LiDAR.'],
+              ['Variable',    'Above-ground biomass, tonnes per hectare (t/ha).'],
+              ['Coverage',    'All of Ontario, whatever FMUs are selected.'],
+              ['Snapshots',   '2015, 2020 and 2025. The map shows the latest snapshot not after the selected year.'],
+              ['Resolution',  '30 m.'],
+              ['Display',     'The colour scale runs from 0 to 180 t/ha; denser stands share the darkest colour. Values above 254 t/ha are stored as 254, which is rare in Ontario.'],
+              ['2010',        'The 2010 layer is an earlier biomass product (SAR and optical imagery fusion), kept for reference. It is not comparable with SCANFI.'],
+            ]} />
+            <p className="docs-subsection-title">Accuracy</p>
+            <p>From NRCan’s SCANFI v2 update report:</p>
+            <DefTable rows={[
+              ['NFI ground plots', '525 independent plots: R² 0.43, RMSE 66 t/ha, mean absolute error 45 t/ha.'],
+              ['Quebec ground plots', '2,749 independent plots (MFFP): R² 0.41, RMSE 42 t/ha, mean absolute error 32 t/ha.'],
+              ['Cross-validation', 'Leave-one-plot-out on its own plots: R² 0.72, RMSE 44 t/ha, bias close to zero.'],
+            ]} />
+            <div className="infopage-callout">
+              <p>
+                NRCan describes SCANFI v2 as suited to regional and national analysis, not to single
+                stands or fine change detection. Small year-to-year differences in one place are mostly
+                noise, and it has not been evaluated for biomass change or carbon accounting. Averages
+                over larger areas are more reliable.
+              </p>
+            </div>
+          </div>
+
+          <hr className="infopage-divider" />
+
+          {/* ── Wildfire ── */}
+          <div id="wildfire" ref={s('wildfire')} className="infopage-section">
+            <h2>Wildfire</h2>
+            <DefTable rows={[
+              ['Source',   'National Burned Area Composite (NBAC), Natural Resources Canada: burned-area polygons mapped from satellite imagery.'],
+              ['Years',    '2010–2025, one year at a time.'],
+              ['Figures',  'Burned area is calculated from the NBAC polygons themselves, not from the map’s pixels.'],
+              ['Colour',   'Burned areas are drawn dark on the light basemap and light on satellite imagery, so they stay visible on both.'],
             ]} />
           </div>
 
           <hr className="infopage-divider" />
 
-          {/* ── 6. Tile Architecture ── */}
-          <div id="tiles" ref={s('tiles')} className="infopage-section">
-            <h2>Tile &amp; COG Architecture</h2>
+          {/* ── Caribou ── */}
+          <div id="caribou" ref={s('caribou')} className="infopage-section">
+            <h2>Caribou Habitat</h2>
             <DefTable rows={[
-              ['Raster tiles',    'PNG tiles following the XYZ tile scheme (zoom 6–14), now used only for biomass. Hosted on Vercel Blob.'],
-              ['Cloud-Optimized GeoTIFFs', 'One file per FMU and year, in Web Mercator with internal 512-pixel blocks and overviews. The MapLibre GL renderer range-reads only the blocks a map tile needs over HTTP. Hosted on Vercel Pro Storage (Vercel Blob) in production.'],
-              ['COG availability', 'Indexed dynamically via cogs/manifest.json to avoid high-volume HEAD probing.'],
-              ['URL patterns',    'tiles/<layer>/<region>_<year>/<z>/<x>/<y>.png  |  cogs/<prefix>/<region>_<year>.tif'],
-              ['Sensor subfolders','For years with multiple sensors (e.g. 2025), tiles are stored under hls/ or planet/ subfolders within the year directory.'],
+              ['What',     'Core woodland caribou habitat: undisturbed forest patches classified by Morphological Spatial Pattern Analysis (MSPA), shown in five size classes.'],
+              ['Units',    'By FMU, or by caribou range when ranges are selected in the panel. A range shows only its own habitat, even where it shares an FMU with others.'],
+              ['Years',    '2015–2025. Disturbance only adds up over time, so year-to-year change is small; compare years far apart. 2023–2025 are nearly flat because the disturbance inputs do not appear to extend past 2023.'],
+              ['Other species', 'Bird and mammal layers are listed but have no data yet.'],
             ]} />
           </div>
 
@@ -372,11 +449,58 @@ function DocumentationPage({ onBack, initialSection = null }) {
           <div id="ai" ref={s('ai')} className="infopage-section">
             <h2>Forestry AI Assistant</h2>
             <DefTable rows={[
-              ['Provider',        'Groq — a high-throughput LPU (Language Processing Unit) inference platform.'],
-              ['Model',           'Meta Llama 3.1 8B Instant (llama-3.1-8b-instant) — an 8-billion parameter instruction-tuned model optimised for low-latency responses.'],
-              ['Context injection','Each request includes the active module, selected year, sensor, and region so the model can ground its answers in the current map state.'],
-              ['Max tokens',      '1 024 tokens per response.'],
-              ['Logging & History','User queries and AI responses are securely saved to MongoDB Atlas, allowing authenticated users to review past analyses via "My AI Chats".'],
+              ['Model',           'Qwen 3.8 27B, served by Groq.'],
+              ['What it sees',    'The modules and layers that are on, the selected year and FMUs, and the published figures for them. Ask about a shape you draw, or right-click a point on the map to ask about that place.'],
+              ['Map actions',     'It can highlight the largest clearcut patches, areas of a layer, or disturbance alerts on the map. It never draws outlines it made up: highlighted areas always come from published data.'],
+              ['Limits',          'Answers are generated and can be wrong. Check figures against the panels and this documentation.'],
+              ['History',         'Signed-in users can review earlier conversations in "My AI Chats".'],
+            ]} />
+          </div>
+
+          <hr className="infopage-divider" />
+
+          {/* ── Stories ── */}
+          <div id="stories" ref={s('stories')} className="infopage-section">
+            <h2>Stories</h2>
+            <DefTable rows={[
+              ['Featured stories', 'Story maps by the lab and partners, such as the caribou range story and the Wabigoon NISAR monitoring pilot, open inside ForestTrace. “Open on map” sets up the same area and layers in the app, and related stories are suggested in the module panels.'],
+              ['Your own story maps', 'Signed-in users can turn what is on the map into a shareable story page. By default it is written from the figures alone, so every number matches the data. With an angle or audience given, Claude Haiku 5.5 (Anthropic) drafts the text instead. Each story has a public link with a preview image.'],
+            ]} />
+          </div>
+
+          <hr className="infopage-divider" />
+
+          {/* ── Data delivery ── */}
+          <div id="tiles" ref={s('tiles')} className="infopage-section">
+            <h2>Data Delivery</h2>
+            <DefTable rows={[
+              ['Map renderer',    'MapLibre GL (WebGL). Map layers are read straight from Cloud-Optimized GeoTIFFs (COGs) in the browser.'],
+              ['COGs',            'Web Mercator files with 512-pixel blocks and built-in overviews. The browser reads only the blocks in view over HTTP, so a whole FMU loads from a few small low-resolution blocks when zoomed out. Most products have one file per FMU (and per year where they change yearly); SCANFI biomass has one file per snapshot for all of Ontario.'],
+              ['Hosting',         'Vercel Blob storage, indexed by cogs/manifest.json so the app knows which files exist without probing for them.'],
+              ['URL patterns',    'cogs/<product>/<FMU>.tif  |  cogs/<product>/<FMU>_<year>.tif'],
+              ['PNG tiles',       'The older XYZ tile pyramids remain for a few layers without COGs, such as the 2010 biomass layer.'],
+              ['Uploads',         'Lab members can be given upload access to specific layers and publish files from the app or the command line. Replacing an existing file needs a separate permission.'],
+            ]} />
+          </div>
+
+          <hr className="infopage-divider" />
+
+          {/* ── 9. Area Statistics ── */}
+          <div id="stats" ref={s('stats')} className="infopage-section">
+            <h2>Area Statistics</h2>
+            <DefTable rows={[
+              ['Precomputed',
+               'Panel figures come from JSON files built from the published data and committed with the app, so the panels load instantly: ari_stats.json and ari_density.json (harvest records), clearcut_stats.json (AI model), wildfire_stats.json and caribou_stats.json.'],
+              ['Pixel area',
+               'Hectares are counted pixel by pixel with each pixel’s true ground area, which shrinks with latitude in Web Mercator.'],
+              ['FMU area',
+               'Computed from the FMU boundary polygon (spherical shoelace formula), so percentages do not depend on the map view.'],
+              ['Percent of area',
+               'Area ÷ total area of the selected FMUs × 100.'],
+              ['AI accuracy',
+               'Precision, recall and F1 per year are stored next to the AI area figures and drive the error bars.'],
+              ['Updates',
+               'Figures are regenerated when new data is published (scripts/stats/refresh-stats.js).'],
             ]} />
           </div>
 
@@ -394,26 +518,8 @@ function DocumentationPage({ onBack, initialSection = null }) {
               ['Role hierarchy',   'Admin (full user administration, role assignment, and platform statistics), Analyst (extended analytical tools and layer access), and Standard User (interactive maps and AI assistant).'],
               ['Admin bootstrap',  'When connecting to an empty database (such as a new deployment or dev instance), the platform provides a guided first-run setup wizard to initialize the first Administrator account.'],
               ['Session tokens',   'Signed JSON Web Tokens (JWT) with secure expiration policies, stored client-side for authenticated API requests.'],
+              ['Data uploads',     'Upload access is granted per layer by an administrator; replacing existing files is a separate grant.'],
               ['Issue reporting',  'Integrated bug and feedback reporter captures interactive map context (active layers, year, FMU coordinates, and browser details) for rapid diagnostic triage.'],
-            ]} />
-          </div>
-
-          <hr className="infopage-divider" />
-
-          {/* ── 9. Area Statistics ── */}
-          <div id="stats" ref={s('stats')} className="infopage-section">
-            <h2>Area Statistics</h2>
-            <DefTable rows={[
-              ['Pixel counting',
-               'Clearcut area is computed by counting red-channel pixels (red > 200, green < 100) in clearcut tiles at zoom 12, then converting to hectares using the latitude-adjusted pixel size.'],
-              ['Pixel size at zoom 12',
-               '≈ 38.2 m at the equator; adjusted by cos(latitude) for the Wabigoon area (~50°N), yielding ~24.6 m per pixel.'],
-              ['Region area',
-               'FMU boundary area is computed from the GeoJSON polygon using the spherical shoelace formula (WGS-84 Earth radius), providing a fixed denominator independent of the map viewport.'],
-              ['Clearcut %',
-               'Clearcut hectares ÷ FMU area hectares × 100. Region-relative — independent of zoom level or viewport position.'],
-              ['Precomputation',
-               'Per-region hectare values are stored in clearcut_stats.json and committed to the repository so the app works without re-running tile scripts at startup. Accuracy metrics (precision/recall/F1 per year) are stored alongside area values under <region>_<sensor>_accuracy.'],
             ]} />
           </div>
 
@@ -425,8 +531,9 @@ function DocumentationPage({ onBack, initialSection = null }) {
             <p>
               All spatial data is served in Web Mercator (EPSG:3857) for map tile compatibility.
               Area calculations account for the latitude-dependent pixel size distortion inherent to
-              Web Mercator. Processing CRS: EPSG:32616 (UTM Zone 16N) for HLS data;
-              EPSG:32615 (UTM Zone 15N) for Planet 2025 data.
+              Web Mercator. Source data keeps its own projection until it is converted for the map:
+              UTM zones 15N and 16N for the satellite composites (EPSG:32615 / 32616), and Canada
+              Lambert Conformal Conic for SCANFI.
             </p>
           </div>
 
@@ -435,9 +542,10 @@ function DocumentationPage({ onBack, initialSection = null }) {
             <h2>Open Source</h2>
             <div className="infopage-callout">
               <p>
-                ForestTrace is built with React, Leaflet, Recharts, and react-leaflet. The AI
-                assistant runs on Groq inference with Meta Llama 3.1 8B. Processing pipelines use
-                Python with rasterio, GDAL, and Google Earth Engine. Source code availability will
+                ForestTrace is built with React, MapLibre GL, geotiff.js and Recharts, on Vercel
+                with MongoDB Atlas. The AI assistant runs Qwen on Groq; story maps use Claude
+                (Anthropic). Processing pipelines use Python with rasterio, GDAL and Google Earth
+                Engine. Source code availability will
                 be announced alongside the associated publication.
               </p>
             </div>

@@ -55,7 +55,7 @@ import { TINTED_LAYER_IDS, tintedTileUrl } from './utils/tintedTileProtocol';
 import { summarizeDrawing } from './utils/drawnShapeContext';
 import { getCogCoverage, getTileCoverage, getStaticCogCoverage, getCogVersions } from './utils/clearcutCogCoverage';
 import {
-  ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn,
+  ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn, scanfiSnapshot, SCANFI_YEARS,
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
 import { fetchAlerts, triageAlert, ageDays, ageColor, geometryBounds } from './utils/alerts';
@@ -357,12 +357,14 @@ const MODULES = [
     },
     layers: [
       {
-        // NRCan SCANFI above-ground biomass (t/ha), 2015/2020/2025 snapshots;
-        // the map shows the latest snapshot not after the selected year.
+        // NRCan SCANFI v2 above-ground biomass (t/ha), 2015/2020/2025
+        // snapshots; the map shows the latest snapshot not after the selected
+        // year. Province-wide files, drawn whatever FMUs are selected
+        // (scripts/data/build-scanfi-ontario.py).
         id: 'biomass-scanfi',
         name: 'Biomass (SCANFI)',
         color: '#31a354',
-        cog: { prefix: 'scanfi-v1', static: true, colorFn: (year) => scanfiColorFn(year) },
+        cog: { prefix: 'scanfi-ontario-v2', province: true, fileYear: scanfiSnapshot, colorFn: () => scanfiColorFn() },
       },
       {
         id: 'biomass-density',
@@ -1562,6 +1564,14 @@ function App() {
     MODULES.forEach((module) => {
       (effectiveActiveLayers[module.id] || []).forEach((layerId) => {
         const cog = module.layers?.find((l) => l.id === layerId)?.cog;
+        if (cog?.province) {
+          // Whole-province files, one per snapshot (or per tile and snapshot):
+          // the manifest lists them; without it, the unsplit name is probed.
+          if (!wanted.some((w) => w.prefix === cog.prefix)) {
+            wanted.push({ prefix: cog.prefix, province: true });
+          }
+          return;
+        }
         if (cog) {
           const key = cog.static ? `static:${cog.prefix}` : cog.prefix;
           if (!wanted.some((w) => w.prefix === key)) {
@@ -1585,8 +1595,10 @@ function App() {
     });
 
     Promise.all([
-      Promise.all(wanted.map(({ prefix, cogPrefix, isStatic, year, regions }) => (
-        (isStatic
+      Promise.all(wanted.map(({ prefix, cogPrefix, isStatic, year, regions, province }) => (
+        (province
+          ? getCogCoverage([{ region: 'ontario', years: SCANFI_YEARS }], prefix)
+          : isStatic
           ? getStaticCogCoverage(regions, cogPrefix)
           : getCogCoverage(regions.map((region) => ({ region, years: [year] })), cogPrefix || prefix))
           .then((covered) => [prefix, covered])
@@ -1700,6 +1712,26 @@ function App() {
                   ['>', ['get', layer.yearFilterField], moduleYear - ARI_WINDOW_YEARS],
                   ['<=', ['get', layer.yearFilterField], moduleYear]]
               : undefined,
+          });
+          return;
+        }
+
+        // Province-wide products: every file for the shown snapshot, whatever
+        // FMUs are selected. Not prefetched during playback (snapshots change
+        // every five years).
+        if (layer.cog?.province) {
+          const c = layer.cog;
+          const coverage = cogCoverageByPrefix[c.prefix];
+          if (!USE_COG || !coverage) return;
+          const fileYear = c.fileYear(moduleYear);
+          [...coverage].filter((key) => key.endsWith(`_${fileYear}`)).forEach((key) => {
+            const fileUrl = versionCogUrl(`${COG_BASE_URL}/cogs/${c.prefix}/${key}.tif`, `cogs/${c.prefix}/${key}.tif`, cogVersions);
+            cogLayers.push({
+              moduleId: module.id,
+              id: `${layer.id}-${key}`,
+              url: fileUrl,
+              colorFunction: c.colorFn(fileYear, layerOptions),
+            });
           });
           return;
         }

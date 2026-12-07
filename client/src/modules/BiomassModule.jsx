@@ -27,8 +27,8 @@ function BiomassModule({ data }) {
         <div className="module-section">
           <h3>Biomass (SCANFI) · {scanfiSnapshot(data?.selectedYear ?? 2025)} snapshot</h3>
           <p className="stat-sub">
-            Above-ground biomass from NRCan’s SCANFI (ground-plot calibrated), snapshots for 2015, 2020
-            and 2025. The map shows the latest snapshot not after the selected year.
+            Above-ground biomass from NRCan’s SCANFI v2 (ground-plot calibrated, 30 m), snapshots for 2015, 2020
+            and 2025, across all of Ontario. The map shows the latest snapshot not after the selected year.
           </p>
         </div>
       )}

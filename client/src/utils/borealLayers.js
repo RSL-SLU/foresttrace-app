@@ -178,11 +178,14 @@ export function scanfiSnapshot(year) {
   return [...SCANFI_YEARS].reverse().find((y) => y <= year) ?? SCANFI_YEARS[0];
 }
 
-/** SCANFI biomass (bands 1-3 = BIOMASS_2015/2020/2025 t/ha; 4-6 = stand age). */
-export function scanfiColorFn(year) {
-  const band = SCANFI_YEARS.indexOf(scanfiSnapshot(year));
+/**
+ * SCANFI v2 biomass, one snapshot per file (scanfi-ontario-v2, built by
+ * scripts/data/build-scanfi-ontario.py): band 1 = t/ha, values above 254
+ * stored as 254.
+ */
+export function scanfiColorFn() {
   return (pixel, color) => {
-    const v = pixel[band];
+    const v = pixel[0];
     if (v === U8_NODATA) {
       color.set(CLEAR);
       return;

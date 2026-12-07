@@ -70,6 +70,8 @@ async function uploadFile(localPath, key) {
     allowOverwrite: true,
     contentType,
     cacheControlMaxAge,
+    // Province-wide rasters run to hundreds of MB: upload those in parts
+    multipart: fs.statSync(localPath).size > 100e6,
   });
 }
 

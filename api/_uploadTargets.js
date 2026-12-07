@@ -26,6 +26,8 @@ const UPLOAD_TARGETS = [
   { prefix: 'ari-ground-truth-v1', label: 'ARI ground truth', module: 'clearcut', kind: 'static' },
   { prefix: 'logging-scars-v1', label: 'Logging scars', module: 'clearcut', kind: 'static' },
   { prefix: 'scanfi-v1', label: 'SCANFI', module: 'clearcut', kind: 'static' },
+  // Province-wide SCANFI v2 biomass, <tile>_<snapshot year>.tif (build-scanfi-ontario.py)
+  { prefix: 'scanfi-ontario-v2', label: 'SCANFI biomass (Ontario)', module: 'biomass', kind: 'yearly' },
 ];
 
 const TARGETS_BY_PREFIX = new Map(UPLOAD_TARGETS.map((t) => [t.prefix, t]));
