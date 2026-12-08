@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import NisarEvidenceChart from '../components/NisarEvidenceChart';
 import AlertWatches from '../components/AlertWatches';
 import {
-  causeOf, dm, dmy, dayMs, fetchFillEvidence, fetchNisarSummary, fetchPartEvidence, fetchS2, imgUrl, iso8,
-  MONTH_NAMES, NISAR_CAUSES, NISAR_FILL, parseId, s2Url, showId, TEXT,
+  causeOf, dm, dmy, dayMs, fetchFillEvidence, fetchNisarSummary, fetchPartEvidence, fetchS2, imgUrl, isPrimary, iso8,
+  MONTH_NAMES, NISAR_CAUSES, NISAR_FILL, parseId, PRIMARY_MIN_SHARE, s2Url, showId, TEXT,
 } from '../utils/nisarAlerts';
 import '../styles/alerts.css';
 import '../styles/nisar.css';
@@ -22,6 +22,7 @@ import '../styles/nisar.css';
  */
 
 const num = (v) => Math.round(v).toLocaleString('en-US');
+const pct = (v) => `${Math.round(v * 100)}%`;
 
 function Copy({ text, label }) {
   const [done, setDone] = useState(false);
@@ -193,6 +194,7 @@ function PartDetail({ p, area, nisar, meta }) {
           <dt>Date source</dt><dd>{TEXT.src[p.src]}</dd>
           <dt>Tracks</dt><dd>{p.tracks}</dd>
           <dt>Unit</dt><dd>{p.fmu}</dd>
+          {nisar.primary?.parts?.[p.id] != null && <><dt>Primary forest</dt><dd>{pct(nisar.primary.parts[p.id])} of it in 2020</dd></>}
         </dl>
         {note && <p className="stat-sub">{note}</p>}
         <button type="button" className="alert-button" onClick={() => nisar.zoomToBox(p.box)}>Zoom to area</button>
@@ -234,6 +236,7 @@ function FillDetail({ f, nisar }) {
           <dt>Range</dt><dd>{dm(f.lo)} to {dm(f.hi)}</dd>
           <dt>Date source</dt><dd>NISAR coherence</dd>
           <dt>Unit</dt><dd>{f.fmu}</dd>
+          {nisar.primary?.fill?.[f.id] != null && <><dt>Primary forest</dt><dd>{pct(nisar.primary.fill[f.id])} of it in 2020</dd></>}
           <dt>Coherence</dt><dd>{f.coh.toFixed(2)}</dd>
           <dt>HV</dt><dd>{f.step.toFixed(1)} dB</dd>
         </dl>
@@ -298,9 +301,12 @@ function NisarAlerts({ data }) {
   const inRegion = (x) => !fmus?.length || fmus.includes(x.region);
   const inMonth = (x) => !month || (x.src !== 'early' && x.date.slice(0, 7) === month);
 
+  const primaryOnly = !!nisar?.primaryOnly;
+  const inPrimary = (x, kind) => !primaryOnly || isPrimary(nisar.primary?.[kind]?.[x.id]);
+
   const view = useMemo(() => {
     if (!idx) return null;
-    const base = summary.parts.filter((p) => inRegion(p) && inMonth(p));
+    const base = summary.parts.filter((p) => inRegion(p) && inMonth(p) && inPrimary(p, 'parts'));
     const v = base.filter((p) => causes.includes(p.cause || 'unconfirmed'));
     const ids = [...new Set(v.map((p) => p.n))];
     const rows = ids.map((n) => {
@@ -309,13 +315,13 @@ function NisarAlerts({ data }) {
     });
     rows.sort((x, y) => (sort === 'ha' ? y.ha - x.ha : y.d.localeCompare(x.d) || y.ha - x.ha));
     const causeHa = Object.fromEntries(NISAR_CAUSES.map((c) => [c.key, base.filter((p) => (p.cause || 'unconfirmed') === c.key).reduce((s, p) => s + p.ha, 0)]));
-    const fv = summary.fill.filter((f) => inRegion(f) && (!month || f.date.slice(0, 7) === month));
+    const fv = summary.fill.filter((f) => inRegion(f) && inPrimary(f, 'fill') && (!month || f.date.slice(0, 7) === month));
     return {
       rows, ha: v.reduce((s, p) => s + p.ha, 0), units: new Set(v.map((p) => p.fmu)).size, causeHa,
       fillN: fv.length, fillHa: fv.reduce((s, f) => s + f.ha, 0),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, summary, fmus, causes, month, sort]);
+  }, [idx, summary, fmus, causes, month, sort, primaryOnly, nisar?.primary]);
 
   if (!nisar) return null;
   const meta = summary?.meta;
@@ -431,6 +437,20 @@ function NisarAlerts({ data }) {
             </label>
             <p className="nd-cap">Shown apart: it did not pass every accuracy check.</p>
           </div>
+
+          {nisar.primary && (
+            <div className="module-section">
+              <label className="alert-checkbox">
+                <input type="checkbox" checked={nisar.primaryOnly} onChange={(e) => { nisar.setPrimaryOnly(e.target.checked); setShown(25); }} />
+                <span>Only in primary forest: areas at least {pct(PRIMARY_MIN_SHARE)} primary forest in 2020</span>
+              </label>
+              <label className="alert-checkbox">
+                <input type="checkbox" checked={nisar.primaryLayerOn} onChange={nisar.togglePrimaryLayer} />
+                <span><span className="nd-pf" />Show primary forest (2020) on the map</span>
+              </label>
+              <p className="nd-cap">Primary forest: naturally regenerated, of native species, with no clearly visible sign of human activity (Forest Typology 2020, Google DeepMind / WRI / IIASA, about 30 m here). An alert there is primary forest being cleared, or burned.</p>
+            </div>
+          )}
 
           <div className="module-section">
             <h3>Areas ({num(view.rows.length)})</h3>

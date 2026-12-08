@@ -25,23 +25,28 @@ const LAYERS = [P_FILL, F_FILL, F_LINE, P_LINE, SEL, FSEL];
 const causeColor = ['match', ['get', 'cause'],
   ...NISAR_CAUSES.flatMap((c) => [c.key, c.color]), NISAR_CAUSES[2].color];
 
-function filters({ fmus, causes, from, to }) {
+function filters({ fmus, causes, from, to, onlyIds }) {
   const region = fmus?.length ? ['in', ['get', 'region'], ['literal', fmus]] : true;
   const period = ['all', ['>=', ['get', 'date'], from || '0'], ['<=', ['get', 'date'], to || '9']];
   const early = !from ? true : ['!=', ['get', 'src'], 'early'];
   const part = ['all', region, ['in', ['coalesce', ['get', 'cause'], 'unconfirmed'], ['literal', causes]],
     ['any', ['==', ['get', 'src'], 'early'], period], early];
   const fill = ['all', region, period, causes.includes('fire')];
+  // onlyIds (ForestTrace's primary-forest option): only these parts / patches
+  if (onlyIds) {
+    part.push(['in', ['get', 'id'], ['literal', onlyIds.parts]]);
+    fill.push(['in', ['get', 'id'], ['literal', onlyIds.fill]]);
+  }
   return { part, fill };
 }
 
 export default function useNisarPatches({
-  mapRef, mapReady, enabled, fillOn, fmus, causes, from, to, selectedId, onSelect,
+  mapRef, mapReady, enabled, fillOn, fmus, causes, from, to, selectedId, onSelect, onlyIds = null,
 }) {
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const stateRef = useRef({});
-  stateRef.current = { fmus, causes, from, to, selectedId, fillOn };
+  stateRef.current = { fmus, causes, from, to, selectedId, fillOn, onlyIds };
 
   useEffect(() => {
     const map = mapRef?.current;
@@ -105,10 +110,10 @@ export default function useNisarPatches({
   useEffect(() => {
     const map = mapRef?.current;
     if (!enabled || !map?.getLayer?.(P_FILL)) return;
-    const f = filters({ fmus, causes: causeKey ? causeKey.split(',') : [], from, to });
+    const f = filters({ fmus, causes: causeKey ? causeKey.split(',') : [], from, to, onlyIds });
     [P_FILL, P_LINE].forEach((l) => map.setFilter(l, f.part));
     [F_FILL, F_LINE].forEach((l) => map.setFilter(l, f.fill));
-  }, [mapRef, enabled, fmus, causeKey, from, to]);
+  }, [mapRef, enabled, fmus, causeKey, from, to, onlyIds]);
 
   useEffect(() => {
     const map = mapRef?.current;

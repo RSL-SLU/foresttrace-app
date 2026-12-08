@@ -134,7 +134,10 @@ function ModuleSelector({
                 </button>
                 {isExpanded && module.layers && (
                   <div className="module-options" role="group" aria-label={`${module.name} layers`}>
-                    {module.layers.filter((layer) => !layer.hideFromLayerList).map((layer) => {
+                    {module.layers.filter((layer) => !layer.hideFromLayerList)
+                      // listLast: drawn first (underneath) but listed at the bottom
+                      .sort((a, b) => Number(Boolean(a.listLast)) - Number(Boolean(b.listLast)))
+                      .map((layer) => {
                       // A sub-layer (parentLayerId) only makes sense with its
                       // parent on -- disabled rather than hidden, so its
                       // existence and dependency are visible even when it

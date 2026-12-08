@@ -38,6 +38,9 @@ const UPLOAD_TARGETS = [
   { prefix: 'scanfi-v1', label: 'SCANFI', module: 'clearcut', kind: 'static' },
   // Province-wide SCANFI v2 biomass, <tile>_<snapshot year>.tif (build-scanfi-ontario.py)
   { prefix: 'scanfi-ontario-v2', label: 'SCANFI biomass (Ontario)', module: 'biomass', kind: 'yearly', regions: /^ontario\d*$/ },
+  // Forest Typology 2020 (ForTy v1) classes, <tile>_2020.tif (build-forest-typology-ontario.py):
+  // the primary-forest overlay of the clearcut and Disturbance Alerts modules
+  { prefix: 'forest-typology-v1', label: 'Forest typology 2020 (Ontario)', module: 'clearcut', kind: 'yearly', regions: /^ontario\d*$/ },
   // NISAR radar alerts (Disturbance Alerts module), one release every two
   // weeks from the NISAR NRT project: <fmu>_<year>.tif plus the panel's files
   // (areas_<year>.pmtiles, summary_<year>.json, p/ f/ img/ s2/ evidence).
@@ -49,6 +52,7 @@ const UPLOAD_TARGETS = [
     kind: 'yearly',
     regions: 'fmu',
     extras: { ext: ['.json', '.webp', '.pmtiles'], dirs: ['p', 'f', 'img', 's2'], last: /^(summary_\d{4}\.json|areas_\d{4}\.pmtiles)$/ },
+    // primary_<year>.json (scripts/data/nisar-primary-forest.py) is a top-level .json too
     cacheMaxAge: 300,
   },
 ];

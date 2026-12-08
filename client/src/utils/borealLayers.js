@@ -187,6 +187,29 @@ export function scanfiSnapshot(year) {
  * scripts/data/build-scanfi-ontario.py): band 1 = t/ha, values above 254
  * stored as 254.
  */
+/**
+ * Forest Typology 2020 (ForTy v1, Google DeepMind / WRI / IIASA), most likely
+ * class per pixel, all of Ontario (forest-typology-v1/ontario<n>_2020.tif,
+ * scripts/data/build-forest-typology-ontario.py). Same 2 x 2 tiles as SCANFI.
+ */
+export const FOREST_TYPOLOGY_TILES = SCANFI_TILES;
+export const FOREST_TYPOLOGY_YEAR = 2020;
+export const PRIMARY_FOREST_COLOR = [13, 148, 136];   // teal: apart from clearcut amber/red
+export const FOREST_TYPOLOGY_CLASSES = {
+  1: 'Primary forest',
+  2: 'Naturally regenerating forest',
+  3: 'Planted forest',
+  4: 'Plantation forest',
+  5: 'Tree crops and agroforestry',
+  6: 'Other land',
+};
+// Primary forest only (class 1), see-through so clearcuts drawn over it read
+export function primaryForestColorFn() {
+  return (pixel, color) => {
+    color.set(pixel[0] === 1 ? [...PRIMARY_FOREST_COLOR, 120] : CLEAR);
+  };
+}
+
 export function scanfiColorFn() {
   return (pixel, color) => {
     const v = pixel[0];

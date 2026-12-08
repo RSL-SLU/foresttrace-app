@@ -58,10 +58,13 @@ import { summarizeDrawing } from './utils/drawnShapeContext';
 import { getCogCoverage, getTileCoverage, getStaticCogCoverage, getCogVersions } from './utils/clearcutCogCoverage';
 import {
   ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn, scanfiSnapshot, SCANFI_YEARS, SCANFI_TILES,
+  primaryForestColorFn, FOREST_TYPOLOGY_TILES, FOREST_TYPOLOGY_YEAR,
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
 import { geometryBounds } from './utils/alerts';
-import { fetchNisarSummary, NISAR_ALERT_PREFIX } from './utils/nisarAlerts';
+import {
+  fetchNisarSummary, fetchNisarPrimary, primaryIds, NISAR_ALERT_PREFIX,
+} from './utils/nisarAlerts';
 import { loadAriDensity, densityLevels, PATCH_MIN_ZOOM } from './utils/ariDensity';
 import { computeReportingLag, reportingLagRegions } from './utils/reportingLag';
 import { scanfiOnlyRegions } from './utils/cogFinder';
@@ -205,6 +208,20 @@ const MODULES = [
       availableYears: [2010, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025],
     },
     layers: [
+      // Primary forest in 2020 (Forest Typology, ForTy v1), under the
+      // clearcuts so a cut after 2020 that lands in it reads at a glance.
+      // First here because definition order is draw order; listLast keeps it
+      // at the bottom of the layer list.
+      {
+        id: 'clearcut-primary-forest',
+        name: 'Primary forest (2020)',
+        color: '#0d9488',
+        listLast: true,
+        cog: {
+          prefix: 'forest-typology-v1', province: true, tiles: FOREST_TYPOLOGY_TILES, years: [FOREST_TYPOLOGY_YEAR],
+          fileYear: () => FOREST_TYPOLOGY_YEAR, colorFn: () => primaryForestColorFn(),
+        },
+      },
       // ARI ground-truth harvest data (utils/generate_ari_harvest_cogs.py in
       // boreal-canada-mapping), standing in for the ML model's inferred
       // clearcut layers for now -- reuses their ids/mode/default-active
@@ -348,6 +365,17 @@ const MODULES = [
     // One monitoring year so far; keeps the raster on 2026 whatever the timeline shows
     temporalOptions: { yearRange: [2026, 2026], availableYears: [2026] },
     layers: [
+      // Same primary-forest overlay as Clearcut Detection, under the alerts
+      {
+        id: 'nisar-primary-forest',
+        name: 'Primary forest (2020)',
+        color: '#0d9488',
+        listLast: true,
+        cog: {
+          prefix: 'forest-typology-v1', province: true, tiles: FOREST_TYPOLOGY_TILES, years: [FOREST_TYPOLOGY_YEAR],
+          fileYear: () => FOREST_TYPOLOGY_YEAR, colorFn: () => primaryForestColorFn(),
+        },
+      },
       {
         id: 'nisar-alerts',
         name: 'NISAR areas 2026 (FMU raster)',
@@ -378,7 +406,10 @@ const MODULES = [
         id: 'biomass-scanfi',
         name: 'Biomass (SCANFI)',
         color: '#31a354',
-        cog: { prefix: 'scanfi-ontario-v2', province: true, fileYear: scanfiSnapshot, colorFn: () => scanfiColorFn() },
+        cog: {
+          prefix: 'scanfi-ontario-v2', province: true, tiles: SCANFI_TILES, years: SCANFI_YEARS,
+          fileYear: scanfiSnapshot, colorFn: () => scanfiColorFn(),
+        },
       },
       {
         id: 'biomass-density',
@@ -1137,6 +1168,7 @@ function App() {
       clearcut.push('clearcut-harvest-year-ari');
     }
     if (selected.includes('logging-scars')) clearcut.push('logging-scars');
+    if (selected.includes('clearcut-primary-forest')) clearcut.push('clearcut-primary-forest');
     return { ...activeLayers, clearcut };
   }, [activeLayers, clearcutSources]);
 
@@ -1197,6 +1229,15 @@ function App() {
   const [nisarCauses, setNisarCauses] = useState(['harvest', 'fire', 'unconfirmed']);
   const [nisarMonth, setNisarMonth] = useState(null);           // 'YYYY-MM' or null = all
   const [nisarFillOn, setNisarFillOn] = useState(true);
+  // "Only in primary forest": areas at least half primary forest in 2020
+  const [nisarPrimaryOnly, setNisarPrimaryOnly] = useState(false);
+  // primary_<year>.json of the release: undefined loading, null none
+  const [nisarPrimary, setNisarPrimary] = useState(undefined);
+  useEffect(() => {
+    if (selectedModuleId !== 'nisar' || nisarPrimary !== undefined) return;
+    fetchNisarPrimary().then(setNisarPrimary);
+  }, [selectedModuleId, nisarPrimary]);
+  const nisarPrimaryIds = useMemo(() => (nisarPrimary ? primaryIds(nisarPrimary) : null), [nisarPrimary]);
   const nisarLayerOn = (activeLayers.nisar || []).includes('nisar-alerts');
   const nisarOutlinesOn = (activeLayers.nisar || []).includes('nisar-outlines');
   const selectNisar = useCallback((sel) => {
@@ -1219,6 +1260,7 @@ function App() {
     to: nisarTo,
     selectedId: selectedNisar?.id,
     onSelect: selectNisar,
+    onlyIds: nisarPrimaryOnly ? nisarPrimaryIds : null,
   });
 
   // An email's alert link (?alert=NISAR-439_1, or a test copy
@@ -1551,10 +1593,10 @@ function App() {
       (effectiveActiveLayers[module.id] || []).forEach((layerId) => {
         const cog = module.layers?.find((l) => l.id === layerId)?.cog;
         if (cog?.province) {
-          // Whole-province files, one per snapshot (or per tile and snapshot):
-          // the manifest lists them; without it, the unsplit name is probed.
+          // Whole-province files, one per tile and snapshot: the manifest
+          // lists them; without it, the layer's own tiles and years are probed.
           if (!wanted.some((w) => w.prefix === cog.prefix)) {
-            wanted.push({ prefix: cog.prefix, province: true });
+            wanted.push({ prefix: cog.prefix, province: true, tiles: cog.tiles, years: cog.years });
           }
           return;
         }
@@ -1581,9 +1623,11 @@ function App() {
     });
 
     Promise.all([
-      Promise.all(wanted.map(({ prefix, cogPrefix, isStatic, year, regions, province }) => (
+      Promise.all(wanted.map(({
+        prefix, cogPrefix, isStatic, year, regions, province, tiles, years,
+      }) => (
         (province
-          ? getCogCoverage(SCANFI_TILES.map((region) => ({ region, years: SCANFI_YEARS })), prefix)
+          ? getCogCoverage(tiles.map((region) => ({ region, years })), prefix)
           : isStatic
           ? getStaticCogCoverage(regions, cogPrefix)
           : getCogCoverage(regions.map((region) => ({ region, years: [year] })), cogPrefix || prefix))
@@ -1651,7 +1695,8 @@ function App() {
   // Harvest records skip the multi-FMU limit with the grid on: no notice if
   // nothing else is drawn
   const onlyUnlimitedLayers = densityActive && Object.values(effectiveActiveLayers).flat()
-    .every((id) => ['clearcut-accumulated', 'clearcut-annual', 'clearcut-harvest-year-ari'].includes(id));
+    .every((id) => ['clearcut-accumulated', 'clearcut-annual', 'clearcut-harvest-year-ari',
+      'clearcut-primary-forest', 'nisar-primary-forest'].includes(id));
   const densityYear = moduleYears.clearcut || selectedYear;
   const densityCells = useMemo(
     () => (densityActive ? densityLevels(densityGrid, selectedFMUs, densityMode, densityYear) : undefined),
@@ -2051,6 +2096,11 @@ function App() {
       setMonth: setNisarMonth,
       fillOn: nisarFillOn,
       toggleFill: () => setNisarFillOn((v) => !v),
+      primary: nisarPrimary,
+      primaryOnly: nisarPrimaryOnly && !!nisarPrimary,
+      setPrimaryOnly: setNisarPrimaryOnly,
+      primaryLayerOn: (activeLayers.nisar || []).includes('nisar-primary-forest'),
+      togglePrimaryLayer: () => handleLayerToggle('nisar', 'nisar-primary-forest'),
       layerOn: nisarLayerOn,
       showLayer: () => handleLayerToggle('nisar', 'nisar-alerts'),
       outlinesOn: nisarOutlinesOn,

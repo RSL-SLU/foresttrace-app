@@ -89,6 +89,20 @@ export async function nisarAlertFeatures() {
   }
 }
 export const fetchPartEvidence = (id) => getJson(`${NISAR_BASE}/p/${id}.json`);
+
+// Share of each part / completion patch that was primary forest in 2020
+// (Forest Typology v1), from ForestTrace, not the NISAR delivery:
+// scripts/data/nisar-primary-forest.py writes primary_<year>.json into the
+// release folder before upload. { parts: { '439_1': 0.62 }, fill: { F0001: 0 } }.
+// Resolves null when a release has none, and the panel then hides the option.
+export const PRIMARY_MIN_SHARE = 0.5;
+export const fetchNisarPrimary = () => getJson(`${NISAR_BASE}/primary_${NISAR_YEAR}.json`).catch(() => null);
+export const isPrimary = (share) => share != null && share >= PRIMARY_MIN_SHARE;
+/** IDs at or over PRIMARY_MIN_SHARE, for the map filter: { parts: [...], fill: [...] } */
+export function primaryIds(primary) {
+  const over = (m) => Object.entries(m || {}).filter(([, v]) => v >= PRIMARY_MIN_SHARE).map(([k]) => k);
+  return { parts: over(primary?.parts), fill: over(primary?.fill) };
+}
 export const fetchFillEvidence = (id) => getJson(`${NISAR_BASE}/f/${id}.json`);
 export const fetchS2 = (id) => getJson(`${NISAR_BASE}/s2/${id}.json`);
 export const imgUrl = (id, t) => `${NISAR_BASE}/img/${id}_${t}.webp`;

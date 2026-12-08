@@ -195,6 +195,16 @@ function MapLegend({
     );
   }
 
+  if (on('clearcut', 'clearcut-primary-forest') || on('nisar', 'nisar-primary-forest')) {
+    sections.push(
+      <div className="map-legend-group" key="primary-forest">
+        <p className="map-legend-heading">Forest Typology 2020</p>
+        <Item color="#0d9488">Primary forest</Item>
+        <p className="map-legend-note-muted">As in 2020: clearings after 2020 on it are primary forest logged.</p>
+      </div>,
+    );
+  }
+
   if (sections.length === 0) return null;
 
   return (

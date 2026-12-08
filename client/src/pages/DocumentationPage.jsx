@@ -106,6 +106,7 @@ function DocumentationPage({ onBack, initialSection = null }) {
               ['Wildfire',          'Burned area from the National Burned Area Composite (NBAC), 2010–2025.'],
               ['Caribou habitat',   'Core habitat by caribou range or FMU, 2015–2025.'],
               ['Disturbance alerts','Recent clear-cuts and burns from NISAR radar, Ontario north of 47°N, with date and cause; new release every two weeks.'],
+              ['Primary forest',    'Forest Typology 2020 (ForTy): where Ontario’s forest was primary in 2020, as an overlay in Clearcut Detection and Disturbance Alerts.'],
             ]} />
             <p>
               Each page of the app has its own link (for example <code>?page=stories</code>), and so
@@ -195,6 +196,20 @@ function DocumentationPage({ onBack, initialSection = null }) {
               after the last record year cannot show a lag yet. Areas come from ~100 m overviews and are
               approximate.
             </p>
+            <p className="docs-subsection-title">Primary forest being logged</p>
+            <p>
+              The <em>Primary forest (2020)</em> layer, in Clearcut Detection and in Disturbance Alerts,
+              shades in teal the forest that was primary in 2020: naturally regenerated, of native species,
+              with no clearly visible sign of human activity. A clearcut or alert after 2020 on teal ground
+              is primary forest being logged (or burned). In Disturbance Alerts, <em>Only in primary
+              forest</em> keeps the areas that are at least half primary forest, and each area’s details
+              give its share.
+            </p>
+            <DefTable rows={[
+              ['Source',  'Forest Typology 2020, ForTy v1 (Neumann et al., Google DeepMind, World Resources Institute and IIASA; CC BY 4.0; doi:10.25452/figshare.plus.32288616): 10 m probabilities of six classes aligned with FAO and EUDR definitions. ForestTrace keeps the most likely class at about 30 m.'],
+              ['Year',    'It shows 2020 only. Forest cut before 2020 is not primary in it, so older clearcuts on it are not expected; only change after 2020 counts.'],
+              ['Limits',  'A model estimate, not an inventory: the boundary between primary and naturally regenerating forest is uncertain, above all in old managed stands.'],
+            ]} />
           </div>
 
           <hr className="infopage-divider" />

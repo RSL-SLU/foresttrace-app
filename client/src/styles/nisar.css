@@ -42,3 +42,7 @@
 .nisar-module .nd-chart .pair.drop { stroke: #ff2d95; stroke-opacity: 1; stroke-width: 3; }
 .nisar-module .nd-key { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
 .nisar-module .nd-key i { width: 8px; height: 8px; border-radius: 50%; }
+
+/* Primary forest (2020) swatch, the map overlay's colour */
+.nd-pf { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px;
+  border-radius: 2px; background: rgba(13, 148, 136, 0.55); border: 1px solid #0d9488; }
