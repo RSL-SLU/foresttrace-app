@@ -186,7 +186,9 @@ export function scanfiSnapshot(year) {
 export function scanfiColorFn() {
   return (pixel, color) => {
     const v = pixel[0];
-    if (v === U8_NODATA) {
+    // 0 t/ha is water and ground without trees (SCANFI stores lakes as 0):
+    // left clear, or the Great Lakes would be painted as land
+    if (v === U8_NODATA || v === 0) {
       color.set(CLEAR);
       return;
     }
@@ -234,4 +236,20 @@ export function reliabilityNotes(regions, year) {
     notes.push('Bancroft Minden figures are structurally less certain than the other regions’; read them as indicative.');
   }
   return notes;
+}
+
+
+// NISAR radar alerts (nisar-v1, NISAR Near-Real-Time project, product v1): band 0 class, 0 = nodata.
+// 1 clear-cut, 2 fire, 3 cause not confirmed, 4 burned-area completion (inside 2026 fire perimeters).
+export const NISAR_CLASSES = {
+  1: { name: 'Clear-cut', color: [28, 126, 214] },
+  2: { name: 'Fire', color: [224, 49, 49] },
+  3: { name: 'Cause not confirmed', color: [134, 142, 150] },
+  4: { name: 'Burned-area completion', color: [249, 115, 22] },
+};
+export function nisarColorFn() {
+  return (pixel, color) => {
+    const c = NISAR_CLASSES[pixel[0]];
+    color.set(c ? [...c.color, pixel[0] === 4 ? 150 : 220] : CLEAR);
+  };
 }

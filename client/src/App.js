@@ -25,9 +25,11 @@ import MapDisplayOptions from './components/MapDisplayOptions';
 import MapLegend from './components/MapLegend';
 import MapPointContextMenu from './components/MapPointContextMenu';
 import ClearcutDetection from './modules/ClearcutDetection';
+import { nisarColorFn } from './utils/borealLayers';
 import BiomassModule from './modules/BiomassModule';
 import WildfireModule from './modules/WildfireModule';
-import DisturbanceAlerts from './modules/DisturbanceAlerts';
+import NisarAlerts from './modules/NisarAlerts';
+import useNisarPatches from './hooks/useNisarPatches';
 import CaribouHabitatModule from './modules/CaribouHabitatModule';
 import RasterTileLayer from './components/RasterTileLayer';
 import { useAuth } from './context/AuthContext';
@@ -58,7 +60,8 @@ import {
   ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn, scanfiSnapshot, SCANFI_YEARS,
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
-import { fetchAlerts, triageAlert, ageDays, ageColor, geometryBounds } from './utils/alerts';
+import { geometryBounds } from './utils/alerts';
+import { fetchNisarSummary, NISAR_ALERT_PREFIX } from './utils/nisarAlerts';
 import { loadAriDensity, densityLevels, PATCH_MIN_ZOOM } from './utils/ariDensity';
 import { computeReportingLag, reportingLagRegions } from './utils/reportingLag';
 import { scanfiOnlyRegions } from './utils/cogFinder';
@@ -328,20 +331,31 @@ const MODULES = [
     ],
   },
   {
-    // Near real-time disturbance alerts (OPERA DIST-ALERT-HLS semantics; see
-    // api/alerts.js). Not year-based: alerts carry their own detection dates,
-    // so there are no temporalOptions and the timeline ignores this module.
-    // Its one layer is drawn from the alerts API as GeoJSON on the MapLibre
-    // map; it has no tile/COG source, so the raster loops skip it.
-    id: 'alerts',
+    // Disturbance Alerts: NISAR L-band near-real-time alerts (NISAR NRT
+    // project, product v1, Ontario north of 47N from 2026-06-17, updated every
+    // two weeks). Replaced the mock OPERA DIST-ALERT module; alert emails
+    // (api/_alertNotify.js) read the same parts, loaded into MongoDB by
+    // scripts/alerts/ingest-nisar.js.
+    // Static files under cogs/nisar-v1/: per-FMU class COGs (fill inside the
+    // 39 FMUs), one PMTiles archive of areas and burned-area completion
+    // patches (every area incl. the Far North; click -> evidence in the
+    // panel, drawn by useNisarPatches), a summary and per-area evidence.
+    id: 'nisar',
     name: 'Disturbance Alerts',
-    // Signed-in users only, here and in api/alerts.js
-    requiresAuth: true,
     icon: '🚨',
-    description: 'Near real-time forest disturbance alerts',
-    component: DisturbanceAlerts,
+    description: 'NISAR L-band radar forest disturbance: fire and clear-cut (Ontario, from June 2026)',
+    component: NisarAlerts,
+    // One monitoring year so far; keeps the raster on 2026 whatever the timeline shows
+    temporalOptions: { yearRange: [2026, 2026], availableYears: [2026] },
     layers: [
-      { id: 'disturbance-alerts', name: 'Alert Areas', color: '#ff2d95' },
+      {
+        id: 'nisar-alerts',
+        name: 'NISAR areas 2026 (FMU raster)',
+        color: '#ff2d95',
+        cogAuthoritative: true,
+        cog: { prefix: 'nisar-v1', colorFn: () => nisarColorFn() },
+      },
+      { id: 'nisar-outlines', name: 'Areas (all, clickable)', color: '#1c7ed6' },
     ],
   },
   {
@@ -1132,78 +1146,14 @@ function App() {
   const multiModule = MODULES
     .filter((module) => (effectiveActiveLayers[module.id] || []).length > 0).length > 1;
 
-  // ---- Disturbance Alerts ----------------------------------------------
-  // Loaded from /api/alerts while the module is open or its layer is on, and
-  // reloaded when the session changes (staff get triage rights and notes).
-  const [alertsData, setAlertsData] = useState(null);
-  const [alertsLoading, setAlertsLoading] = useState(false);
-  const [alertsError, setAlertsError] = useState(null);
-  const [alertFilters, setAlertFilters] = useState({ days: 30, status: 'all', hideFire: false });
-  const [selectedAlertId, setSelectedAlertId] = useState(null);
-  const alertsLayerOn = (activeLayers.alerts || []).includes('disturbance-alerts');
-  const alertsWanted = isAuthenticated && (alertsLayerOn || selectedModuleId === 'alerts');
-
-  const loadAlerts = useCallback(async () => {
-    setAlertsLoading(true);
-    setAlertsError(null);
-    try {
-      setAlertsData(await fetchAlerts(token));
-    } catch (err) {
-      setAlertsError(err.message);
-    } finally {
-      setAlertsLoading(false);
-    }
-  }, [token]);
-
-  useEffect(() => {
-    if (alertsWanted) loadAlerts();
-  }, [alertsWanted, loadAlerts]);
-
-  // Every alert in the selected FMUs, with its age and display color attached
-  // (the map styles by ageColor; MapLibre can't compute dates itself).
-  const alertsInArea = useMemo(() => {
-    if (!alertsData?.features) return [];
-    const now = Date.now();
-    return alertsData.features
-      .filter((f) => !selectedFMUs.length || selectedFMUs.includes(f.properties.region))
-      .map((f) => {
-        const days = ageDays(f.properties.firstDetected, now);
-        return { ...f, properties: { ...f.properties, ageDays: days, ageColor: ageColor(days) } };
-      });
-  }, [alertsData, selectedFMUs]);
-
-  const filteredAlerts = useMemo(() => alertsInArea.filter((f) => {
-    const p = f.properties;
-    if (p.ageDays > alertFilters.days) return false;
-    if (alertFilters.status !== 'all' && p.status !== alertFilters.status) return false;
-    if (alertFilters.hideFire && (p.inFirePerimeter || ['fire', 'false_positive'].includes(p.triageLabel))) return false;
-    return true;
-  }), [alertsInArea, alertFilters]);
-
-  const alertsGeoJson = useMemo(
-    () => (alertsLayerOn ? { type: 'FeatureCollection', features: filteredAlerts } : null),
-    [alertsLayerOn, filteredAlerts],
-  );
-
-  const zoomToAlert = useCallback((feature) => {
+  // ---- Alert emails --------------------------------------------------------
+  // The alerts themselves are NISAR's (below); this is the part shared with
+  // the email watches (components/AlertWatches.jsx, api/_alertNotify.js).
+  const zoomToGeometry = useCallback((geometry) => {
     const map = mapRef.current;
-    if (!map?.fitBounds || !feature?.geometry) return;
-    const [w, s, e, n] = geometryBounds(feature.geometry);
+    if (!map?.fitBounds || !geometry) return;
+    const [w, s, e, n] = geometryBounds(geometry);
     map.fitBounds([[w, s], [e, n]], { padding: 80, maxZoom: 13.5, duration: 800 });
-  }, []);
-
-  const handleAlertTriage = useCallback(async (id, label, note) => {
-    const updated = await triageAlert(token, id, label, note);
-    setAlertsData((prev) => prev && ({
-      ...prev,
-      features: prev.features.map((f) => (f.properties.id === id ? updated : f)),
-    }));
-  }, [token]);
-
-  // Clicking an alert on the map opens it in the panel, whichever module was showing.
-  const handleAlertClick = useCallback((id) => {
-    setSelectedAlertId(id);
-    setSelectedModuleId('alerts');
   }, []);
 
   // Links in alert emails (api/_alertNotify.js): ?alert=<id> opens that
@@ -1225,33 +1175,70 @@ function App() {
   useEffect(() => {
     if (!alertLink.alertId && !alertLink.view) return;
     setShowApp(true);
-    setSelectedModuleId('alerts');
+    setSelectedModuleId('nisar');
+    setActiveLayers((prev) => ({
+      ...prev, nisar: [...new Set([...(prev.nisar || []), 'nisar-alerts', 'nisar-outlines'])],
+    }));
     try { window.history.replaceState(null, '', window.location.pathname); } catch { /* sandboxed */ }
   }, [alertLink]);
 
+  // The alerts are public; only the email settings need an account.
   useEffect(() => {
-    if ((alertLink.alertId || alertLink.view) && !loading && !isAuthenticated) openAuthModal('login');
+    if (alertLink.view === 'watch' && !loading && !isAuthenticated) openAuthModal('login');
     // Only on the first settled auth state; later sign-outs aren't this link's business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 
-  // Once alerts and the map are in, select the linked alert, adding its FMU
-  // to the selection (the list only shows alerts in selected FMUs).
-  useEffect(() => {
-    const id = pendingAlertRef.current;
-    if (!id || !alertsData?.features || !mapReady) return;
-    pendingAlertRef.current = null;
-    const feature = alertsData.features.find((f) => f.properties.id === id);
-    if (!feature) return;
-    const { region } = feature.properties;
-    setSelectedFMUs((prev) => (prev.includes(region) ? prev : [...prev, region]));
-    setSelectedAlertId(id);
-    if (!alertsLayerOn) handleLayerToggle('alerts', 'disturbance-alerts');
-    zoomToAlert(feature);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alertsData, mapReady]);
+  // ---- NISAR Radar Alerts ----------------------------------------------
+  // Areas come from a PMTiles archive (useNisarPatches); a click there or in
+  // the panel's list selects one ({ kind: 'part' | 'fill', id }) and opens
+  // the module. Cause and month filters apply to the panel and the map.
+  const [selectedNisar, setSelectedNisar] = useState(null);
+  const [nisarCauses, setNisarCauses] = useState(['harvest', 'fire', 'unconfirmed']);
+  const [nisarMonth, setNisarMonth] = useState(null);           // 'YYYY-MM' or null = all
+  const [nisarFillOn, setNisarFillOn] = useState(true);
+  const nisarLayerOn = (activeLayers.nisar || []).includes('nisar-alerts');
+  const nisarOutlinesOn = (activeLayers.nisar || []).includes('nisar-outlines');
+  const selectNisar = useCallback((sel) => {
+    setSelectedNisar(sel || null);
+    if (sel) setSelectedModuleId('nisar');
+  }, []);
+  const zoomToNisarBox = useCallback((b) => {
+    if (b) mapRef.current?.fitBounds?.([[b[0], b[1]], [b[2], b[3]]], { padding: 90, maxZoom: 14, duration: 800 });
+  }, []);
+  const nisarFrom = nisarMonth ? `${nisarMonth}-01` : null;
+  const nisarTo = nisarMonth ? `${nisarMonth}-31` : null;
+  useNisarPatches({
+    mapRef,
+    mapReady,
+    enabled: nisarOutlinesOn,
+    fillOn: nisarFillOn,
+    fmus: selectedFMUs,
+    causes: nisarCauses,
+    from: nisarFrom,
+    to: nisarTo,
+    selectedId: selectedNisar?.id,
+    onSelect: selectNisar,
+  });
 
-  const zoomToGeometry = useCallback((geometry) => zoomToAlert({ geometry }), [zoomToAlert]);
+  // An email's alert link (?alert=NISAR-439_1, or a test copy
+  // NISAR-TEST-<time>-439_1): once the map is up, open that part. Its FMU
+  // joins the selection, which filters the panel and the outlines.
+  useEffect(() => {
+    const raw = pendingAlertRef.current;
+    if (!raw || !mapReady) return;
+    pendingAlertRef.current = null;
+    const id = String(raw).startsWith(NISAR_ALERT_PREFIX) ? String(raw).match(/(\d+_\d+)$/)?.[1] : null;
+    if (!id) return;
+    fetchNisarSummary().then((summary) => {
+      const part = summary.parts.find((p) => p.id === id);
+      if (!part) return;
+      if (part.region) setSelectedFMUs((prev) => (!prev.length || prev.includes(part.region) ? prev : [...prev, part.region]));
+      selectNisar({ kind: 'part', id });
+      zoomToNisarBox(part.box);
+    }).catch(() => { /* the panel shows the load error */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady]);
 
   // Safety net: if a layer unmounts mid-load (year change, layer toggle)
   // without firing its `load` event, the spinner would stay forever.
@@ -1426,7 +1413,8 @@ function App() {
       return;
     }
     setPanelTab('modules');
-    setSelectedModuleId('alerts');
+    setSelectedNisar(null);   // the watches are on the overview, not an alert's detail
+    setSelectedModuleId('nisar');
     setWatchesFocus((n) => n + 1);
   }, [isAuthenticated, openAuthModal]);
   const [pendingPrompt, setPendingPrompt] = useState(null);
@@ -1480,8 +1468,8 @@ function App() {
     setPendingPrompt("What's in here?");
   }, [isAuthenticated, openAuthModal]);
 
-  // Signing out closes whatever needed the account: the AI tab, the alerts
-  // module and its layer. The rest of the map stays as it was.
+  // Signing out closes whatever needed the account: the AI tab and any
+  // sign-in-only module and its layers. The rest of the map stays as it was.
   useEffect(() => {
     if (isAuthenticated) return;
     setPanelTab((tab) => (tab === 'forest-ai' ? 'modules' : tab));
@@ -1493,8 +1481,6 @@ function App() {
       gated.forEach((m) => { next[m.id] = []; });
       return next;
     });
-    setSelectedAlertId(null);
-    setAlertsData(null);
   }, [isAuthenticated]);
 
   // Flattens the module/layer/region matrix into plain source descriptors.
@@ -2055,27 +2041,29 @@ function App() {
       setMinConfidence: setAiMinConfidence,
     },
     scanfiOn: (activeLayers.biomass || []).includes('biomass-scanfi'),
+    nisar: {
+      selected: selectedNisar,
+      select: selectNisar,
+      zoomToBox: zoomToNisarBox,
+      causes: nisarCauses,
+      setCauses: setNisarCauses,
+      month: nisarMonth,
+      setMonth: setNisarMonth,
+      fillOn: nisarFillOn,
+      toggleFill: () => setNisarFillOn((v) => !v),
+      layerOn: nisarLayerOn,
+      showLayer: () => handleLayerToggle('nisar', 'nisar-alerts'),
+      outlinesOn: nisarOutlinesOn,
+      toggleOutlines: () => handleLayerToggle('nisar', 'nisar-outlines'),
+    },
+    // Email notifications (components/AlertWatches.jsx, in the NISAR panel)
     alerts: {
-      all: alertsInArea,
-      features: filteredAlerts,
-      meta: alertsData?.meta,
-      loading: alertsLoading,
-      error: alertsError,
-      refresh: loadAlerts,
-      filters: alertFilters,
-      setFilters: setAlertFilters,
-      selectedId: selectedAlertId,
-      select: setSelectedAlertId,
-      zoomTo: zoomToAlert,
-      canTriage: Boolean(alertsData?.meta?.canTriage),
-      triage: handleAlertTriage,
-      layerOn: alertsLayerOn,
-      showLayer: () => handleLayerToggle('alerts', 'disturbance-alerts'),
-      // Email notifications (components/AlertWatches.jsx)
       drawnFeatures,
       selectedFMUs,
       zoomToGeometry,
       focusWatches: watchesFocus,
+      signedIn: isAuthenticated,
+      signIn: () => openAuthModal('login'),
     },
   };
 
@@ -2095,12 +2083,11 @@ function App() {
       return;
     }
     setSelectedModuleId(module.id);
-    // Opening Disturbance Alerts shows them: the module is a single layer, and
-    // an alert list with nothing on the map reads as broken.
-    if (module.id === 'alerts') {
-      setActiveLayers((prev) => ((prev.alerts || []).includes('disturbance-alerts')
-        ? prev
-        : { ...prev, alerts: [...(prev.alerts || []), 'disturbance-alerts'] }));
+    // Opening NISAR shows its alerts and their clickable outlines
+    if (module.id === 'nisar') {
+      setActiveLayers((prev) => ({
+        ...prev, nisar: [...new Set([...(prev.nisar || []), 'nisar-alerts', 'nisar-outlines'])],
+      }));
     }
     if (moduleYears[module.id] !== undefined) {
       setSelectedYear(moduleYears[module.id]);
@@ -2449,12 +2436,9 @@ function App() {
                 onLoadingChange={handleLoadingChange}
                 proposedFeatures={proposedFeatures}
                 drawingEnabled
-                alertsGeoJson={alertsGeoJson}
                 fieldSitesGeoJson={fieldSitesOn ? fieldSites : null}
                 lagGeoJson={lagGeoJson}
                 densityLevels={densityCells}
-                selectedAlertId={selectedAlertId}
-                onAlertClick={handleAlertClick}
               />
               </React.Suspense>
             );

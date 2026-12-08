@@ -32,6 +32,9 @@ function BiomassModule({ data }) {
           </p>
         </div>
       )}
+      {/* Counted from the 2010 layer's tiles only (Leaflet renderer), so with
+          SCANFI on it would sit empty under a SCANFI heading */}
+      {(!data?.scanfiOn || hasHistogramData) && (
       <div className="module-section">
         <h3>Biomass Area Distribution</h3>
         <div className="biomass-chart">
@@ -82,6 +85,7 @@ function BiomassModule({ data }) {
           <span>Area per biomass interval (hectares). Total shown: {totalArea.toLocaleString(undefined, { maximumFractionDigits: 2 })} ha.</span>
         </div>
       </div>
+      )}
     </div>
   );
 }

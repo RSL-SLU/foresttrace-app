@@ -65,34 +65,43 @@ async function rebuildManifestVercel({
   const prefixes = {};
   const statics = {};
   const versions = {};
-  let cursor;
   let scanned = 0;
 
-  do {
-    const res = await list({
-      prefix: 'cogs/',
-      token,
-      cursor,
-    });
+  // Folder by folder, without descending further: the manifest only indexes
+  // cogs/<prefix>/<file>.tif, and a layer's sub-folders (NISAR's ~27,000
+  // image chips and evidence files) would otherwise be paged through on
+  // every rebuild.
+  async function listDir(dir) {
+    const blobs = [];
+    const folders = [];
+    let cursor;
+    do {
+      const res = await list({ prefix: dir, mode: 'folded', token, cursor, limit: 1000 });
+      blobs.push(...(res.blobs ?? []));
+      folders.push(...(res.folders ?? []));
+      cursor = res.hasMore ? res.cursor : undefined;
+    } while (cursor);
+    return { blobs, folders };
+  }
+  const top = await listDir('cogs/');
+  const layerBlobs = (await Promise.all(top.folders.map((dir) => listDir(dir)))).flatMap((r) => r.blobs);
 
-    for (const blob of res.blobs ?? []) {
-      scanned += 1;
-      const single = blob.pathname.match(STATIC_KEY);
-      if (single) {
-        (statics[single[1]] ??= []).push(single[2]);
-        versions[blob.pathname] = blobVersion(blob);
-        continue;
-      }
-      const match = blob.pathname.match(COG_KEY);
-      if (!match) continue;
-      const [, prefix, region, year] = match;
+  for (const blob of layerBlobs) {
+    scanned += 1;
+    const single = blob.pathname.match(STATIC_KEY);
+    if (single) {
+      (statics[single[1]] ??= []).push(single[2]);
       versions[blob.pathname] = blobVersion(blob);
-      prefixes[prefix] ??= {};
-      prefixes[prefix][region] ??= [];
-      prefixes[prefix][region].push(Number(year));
+      continue;
     }
-    cursor = res.cursor;
-  } while (cursor);
+    const match = blob.pathname.match(COG_KEY);
+    if (!match) continue;
+    const [, prefix, region, year] = match;
+    versions[blob.pathname] = blobVersion(blob);
+    prefixes[prefix] ??= {};
+    prefixes[prefix][region] ??= [];
+    prefixes[prefix][region].push(Number(year));
+  }
 
   for (const prefix of Object.keys(prefixes)) {
     for (const region of Object.keys(prefixes[prefix])) {

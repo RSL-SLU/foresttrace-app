@@ -59,7 +59,7 @@ export const FEATURED_STORIES = [
     url: 'https://wabigoon-fmu130-nisar.netlify.app/',
     image: '/stories-media/wabigoon-nisar.png',
     credit: 'Image: Sentinel-2 / Copernicus',
-    modules: ['alerts', 'clearcut'],
+    modules: ['nisar', 'clearcut'],
     fmus: ['wabigoon'],
     // The story's 2026 detections aren't a ForestTrace layer, so this shows the
     // forest's harvest records, in the last year that has them.
@@ -72,7 +72,7 @@ export const FEATURED_STORIES = [
       ranges: [],
       bounds: [[-93.87, 49.2], [-91.74, 50.41]],
     },
-    note: 'Detections await human review and causes can be unknown. They are separate from ForestTrace’s Disturbance Alerts.',
+    note: 'Detections await human review and causes can be unknown. They are separate from the Ontario-wide NISAR release in Disturbance Alerts.',
   },
 ];
 

@@ -45,8 +45,9 @@ Available actions:
                    optional "persistentOnly": true
   Areas come from ~100 m overviews: give them as approximate ("about 400 ha"),
   and note that neighbouring stands can be counted as one area.
-- highlight_alerts: {"count": 5, "sortBy": "area" | "newest", "confirmedOnly": false, "days": 30}
-  Disturbance alerts the app has loaded (signed-in users). Optional "region".
+- highlight_alerts: {"count": 5, "sortBy": "area" | "newest", "days": 30, "cause": "harvest" | "fire" | "unconfirmed"}
+  Disturbance Alerts: NISAR radar areas (Ontario north of 47N, June 2026 on,
+  new release every two weeks), drawn as boxes. "cause" optional. Optional "region".
 
 For every highlight action, "region" and "year" may be left out: the app then
 uses the FMU(s) and the year selected on the map. Prefer leaving them out when

@@ -17,6 +17,10 @@ const ONTARIO_FMUS = require('../client/src/data/ontarioFmus.json');
  *
  * Runs daily from Vercel Cron (vercel.json -> /api/alerts?action=notify), on
  * demand by an admin, and from scripts/alerts/add-test-alert.js --notify.
+ *
+ * The alerts are NISAR radar parts (alertId NISAR-<part id>), loaded once per
+ * release by scripts/alerts/ingest-nisar.js; createdAt is when ForestTrace
+ * first had a part, so each release's new parts are emailed once.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -74,7 +78,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {boolean} [opts.dryRun] match and report, but neither mark alerts nor send
  * @returns summary counts, plus per-user results for the caller to show
  */
-async function runAlertNotifications({ appUrl, dryRun = false, now = new Date() } = {}) {
+async function runAlertNotifications({
+  appUrl, dryRun = false, now = new Date(), alertIds = null, onlyUserId = null,
+} = {}) {
   if (!appUrl) throw new Error('appUrl is required');
   await ensureWatchIndexes();
   const alerts = await getCollection('disturbance_alerts');
@@ -82,9 +88,12 @@ async function runAlertNotifications({ appUrl, dryRun = false, now = new Date() 
   const users = await getCollection('users');
   const log = await getCollection('alert_notifications');
 
+  // alertIds / onlyUserId: a test run (add-test-alert.js) that sends one alert
+  // to one person, leaving everyone else's pending alerts for the real run.
   const fresh = await alerts.find({
     notifiedAt: { $exists: false },
     createdAt: { $gte: new Date(now.getTime() - MAX_ALERT_AGE_DAYS * DAY) },
+    ...(alertIds ? { alertId: { $in: alertIds } } : {}),
   }).sort({ createdAt: 1 }).limit(MAX_ALERTS_PER_RUN).toArray();
 
   const summary = { dryRun, newAlerts: fresh.length, matchedUsers: 0, sent: 0, simulated: 0, failed: 0, skippedOptedOut: 0, results: [] };
@@ -98,6 +107,7 @@ async function runAlertNotifications({ appUrl, dryRun = false, now = new Date() 
   const byUser = new Map();
   for (const alert of fresh) {
     for (const w of await watchesForAlert(watches, alert)) {
+      if (onlyUserId && w.userId !== onlyUserId) continue;
       if (!byUser.has(w.userId)) byUser.set(w.userId, new Map());
       const perUser = byUser.get(w.userId);
       if (!perUser.has(alert.alertId)) perUser.set(alert.alertId, { alert, names: new Set() });
@@ -121,7 +131,13 @@ async function runAlertNotifications({ appUrl, dryRun = false, now = new Date() 
         alertId: alert.alertId,
         areaHa: alert.areaHa,
         region: alert.region,
-        regionLabel: fmuLabel(alert.region),
+        // NISAR parts outside the FMUs (the Far North) have no region
+        regionLabel: alert.region ? fmuLabel(alert.region) : (alert.fmuName || 'Ontario'),
+        source: alert.source || null,
+        // NISAR parts (scripts/alerts/ingest-nisar.js): cause and how the date was found
+        cause: alert.cause || null,
+        dateLabel: alert.nisar?.label || null,
+        dateSource: alert.nisar?.src || null,
         firstDetected: alert.firstDetected,
         status: alert.status,
         confidence: alert.confidence,

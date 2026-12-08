@@ -1,0 +1,44 @@
+/* NISAR Radar Alerts module, product v1 (modules/NisarAlerts.jsx). Builds on alerts.css.
+   Same rules as the project's public site (web/nisar_v1/app.css), scoped to the module. */
+
+.nisar-module .nd-release { opacity: .8; font-size: 12px; }
+.nisar-module .nd-find { display: flex; gap: 8px; margin-top: 10px; }
+.nisar-module .nd-find input { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid rgba(127, 127, 127, .5); border-radius: 4px; background: transparent; color: inherit; }
+.nisar-module .nd-cap { font-size: 11px; line-height: 1.4; opacity: .7; margin: 4px 0 0; }
+.nisar-module .nd-sub { margin: 12px 0 6px; font-size: 12px; font-weight: 600; }
+.nisar-module .nd-rid { display: inline-block; min-width: 2.6em; margin-right: 6px; font: 600 11px/1.4 ui-monospace, Menlo, Consolas, monospace; opacity: .7; }
+
+.nisar-module .nd-cause .alert-chip-button { display: inline-flex; align-items: center; gap: 6px; }
+.nisar-module .nd-cause .alert-chip-button:not(.alert-chip-button--active) { opacity: .55; }
+.nisar-module .nd-cause i, .nisar-module .nd-cdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.nisar-module .nd-cdot { margin-right: 6px; vertical-align: -1px; }
+.nisar-module .nd-hatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #f97316; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: repeating-linear-gradient(135deg, #f97316 0 2px, transparent 2px 5px); }
+.nisar-module .nd-tag { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: #f97316; }
+
+.nisar-module .nd-id { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 13px; }
+.nisar-module .nd-id span { opacity: .7; }
+.nisar-module .nd-id code { font: 600 14px/1 ui-monospace, Menlo, Consolas, monospace; padding: 3px 7px; border-radius: 4px; background: rgba(127, 127, 127, .16); user-select: all; }
+
+.nisar-module .nd-by { display: inline-flex; border: 1px solid rgba(127, 127, 127, .45); border-radius: 6px; overflow: hidden; }
+.nisar-module .nd-by button { border: 0; background: transparent; color: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; }
+.nisar-module .nd-by button.on { background: #2f8f5b; color: #fff; }
+
+.nisar-module .nd-imgs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.nisar-module .nd-imgs.nd-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nisar-module .nd-imgs figure { margin: 0; }
+.nisar-module .nd-img { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #1f2b24; }
+.nisar-module .nd-img img { width: 100%; height: 100%; display: block; }
+.nisar-module .nd-none { display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 12px; opacity: .7; background: rgba(127, 127, 127, .12); }
+.nisar-module .nd-ol { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nisar-module .nd-ol path { fill: none; stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
+.nisar-module .nd-nool .nd-ol { display: none; }
+.nisar-module .nd-imgs figcaption { margin-top: 4px; font-size: 11px; opacity: .85; line-height: 1.35; }
+
+.nisar-module .nd-chart { width: 100%; display: block; }
+.nisar-module .nd-chart text { fill: currentColor; font-size: 9.5px; font-family: Arial, sans-serif; }
+.nisar-module .nd-chart .grid { stroke: currentColor; stroke-opacity: .13; }
+.nisar-module .nd-chart .zero { stroke: currentColor; stroke-opacity: .55; }
+.nisar-module .nd-chart .pair { stroke: currentColor; stroke-opacity: .4; stroke-width: 1.6; }
+.nisar-module .nd-chart .pair.drop { stroke: #ff2d95; stroke-opacity: 1; stroke-width: 3; }
+.nisar-module .nd-key { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
+.nisar-module .nd-key i { width: 8px; height: 8px; border-radius: 50%; }

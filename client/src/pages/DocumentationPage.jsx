@@ -105,7 +105,7 @@ function DocumentationPage({ onBack, initialSection = null }) {
               ['Biomass',           'NRCan SCANFI v2 above-ground biomass, 2015, 2020 and 2025, across all of Ontario.'],
               ['Wildfire',          'Burned area from the National Burned Area Composite (NBAC), 2010–2025.'],
               ['Caribou habitat',   'Core habitat by caribou range or FMU, 2015–2025.'],
-              ['Disturbance alerts','Recent forest-cover loss; currently demonstration data (see Disturbance Alerts).'],
+              ['Disturbance alerts','Recent clear-cuts and burns from NISAR radar, Ontario north of 47°N, with date and cause; new release every two weeks.'],
             ]} />
             <p>
               Each page of the app has its own link (for example <code>?page=stories</code>), and so
@@ -205,31 +205,33 @@ function DocumentationPage({ onBack, initialSection = null }) {
           <div id="alerts" ref={s('alerts')} className="infopage-section">
             <h2>Disturbance Alerts &amp; Email Notifications</h2>
             <p>
-              Disturbance Alerts flag places where forest cover has dropped recently, within days of a
-              satellite seeing it rather than at the end of the year. You can watch any Forest
+              Disturbance Alerts show where Ontario’s forest was recently cleared or burned, mapped from
+              NASA–ISRO NISAR radar, with a date and a likely cause for each area. You can watch any Forest
               Management Unit (FMU) or an area you draw yourself, and ForestTrace emails you when a new
               alert falls inside it.
             </p>
 
             <div className="infopage-callout">
               <p>
-                <strong>Current status:</strong> the alerts in the app are demonstration data, marked{' '}
-                <em>Demo data</em>, drawn from real 2025 clearcut outlines in the Wabigoon Forest with
-                synthetic dates. Alert emails work end to end today; they will carry real detections once
-                the live feeds described below are connected.
+                <strong>Current status:</strong> release v1.0 of the NISAR near-real-time project (radar
+                passes from June 17 to November 23, 2026): 1,337 areas, 44,890 ha, across Ontario north of
+                47°N, including the Far North. A new release comes every second Friday. It is a research
+                product, not an official record of harvest or fire.
               </p>
             </div>
 
             <p className="docs-subsection-title">Getting started</p>
             <ol>
-              <li>Sign in. Disturbance Alerts are available to signed-in users.</li>
               <li>In the left panel, open <strong>Modules</strong> and choose <strong>Disturbance Alerts</strong>.
-                Alerts appear on the map, coloured by age, and in the list on the right.</li>
-              <li>Click an alert to see when it was first detected, how much vegetation was lost, and
-                before/after satellite images.</li>
+                Areas appear on the map coloured by cause, and in the list on the right. No account is
+                needed to look.</li>
+              <li>Filter by month or cause; the filters apply to the map and the list. Find an area by its
+                ID (e.g. <em>439-1</em>, or <em>F0012</em> for a burned-area completion patch).</li>
+              <li>Click an area, on the map or in the list, for its date, cause, Sentinel-2 views before and
+                after, NISAR radar images and the radar time series.</li>
               <li>
-                To get emails, use the <strong>Email notifications</strong> section near the top of the
-                right-hand panel:
+                To get emails, sign in and use the <strong>Email notifications</strong> section near the
+                top of the right-hand panel:
                 <ul>
                   <li><strong>Watch FMUs:</strong> select one or more FMUs in the province selector over
                     the map, then click <em>Watch …</em>.</li>
@@ -238,43 +240,42 @@ function DocumentationPage({ onBack, initialSection = null }) {
                     the area and save it.</li>
                 </ul>
               </li>
-              <li>Use <em>Send me a test email</em> to see what a notification looks like.</li>
+              <li>Use <em>Send me a test email</em> to check that emails reach you.</li>
             </ol>
 
             <p className="docs-subsection-title">How notifications work</p>
             <DefTable rows={[
-              ['When',        'New alerts are checked once a day. If any fall in what you watch, you get one email listing them all, never one email per alert.'],
-              ['What',        'Each entry gives the area, FMU, first detection date, status and vegetation loss, and links straight to the alert on the map.'],
-              ['Matching',    'An alert counts when its outline touches a saved area, or when it lies in a watched FMU.'],
+              ['When',        'New alerts are checked once a day. Alerts arrive with each NISAR release (every second Friday), so emails come about every two weeks. If any new areas fall in what you watch, you get one email listing them all, never one email per alert.'],
+              ['What',        'Each entry gives the area, FMU, cause and change date, and links straight to the area on the map.'],
+              ['Matching',    'An alert counts when its outline touches a saved area, or when it lies in a watched FMU. Areas in the Far North have no FMU: watch them with a drawn area.'],
               ['Stopping',    'Untick “Email me” in the Email notifications section, or use the link at the bottom of any alert email. Your saved areas and FMUs are kept.'],
               ['Limits',      'Up to 20 saved areas per account. Circles drawn on the map can’t be saved as areas yet; use a polygon or rectangle.'],
             ]} />
 
             <p className="docs-subsection-title">Reading an alert</p>
             <DefTable rows={[
-              ['Source (now)', 'Alerts follow the NASA OPERA DIST-ALERT-HLS product: vegetation-cover loss detected in Harmonized Landsat and Sentinel-2 (HLS) imagery at 30 m, compared with each pixel’s recent history. Combined, Landsat 8/9 and Sentinel-2 pass every 2–3 days, though clouds and snow can delay a detection.'],
-              ['Status',       'Provisional: loss seen on one or two passes, which can still change or be withdrawn. Confirmed: loss seen repeatedly. On the map, confirmed alerts have solid outlines and provisional ones dashed.'],
-              ['Confidence',   'High when the maximum vegetation-cover loss is 50% or more, low otherwise.'],
-              ['Age colours',  'Pink: last 7 days. Magenta: 8–30 days. Violet: 31–90 days. Grey: older.'],
-              ['Review',       'Analysts can label an alert as clearcut, fire, natural disturbance or false positive. Everyone sees the label. Alerts inside known fire perimeters are flagged, and can be hidden with the filters.'],
+              ['Source',      'NISAR L-band radar (NASA–ISRO, from the ASF DAAC): HH/HV backscatter and 12-day coherence. Radar sees through cloud and smoke, day and night, and its long wavelength responds to the trunks and branches a harvest or fire removes. Every place is seen by several tracks, each every 12 days.'],
+              ['Detection',   'Each 30 m pixel is compared with intact forest nearby, pass by pass. A lasting drop in HV backscatter, confirmed by a second track, marks a disturbance. Areas under 10 ha and non-forest (water, wetland, treed swamp) are left out, and an area is kept only if an optical alert (OPERA DIST-ALERT), a planned harvest block or a fire perimeter also supports it.'],
+              ['Date',        'About a day: the 12-day coherence pair in which coherence dropped. Optical: burned areas without a coherence date take the OPERA DIST-ALERT date. First detected: radar saw the change by this day. Before June 17: older than the first NISAR pass used. An area that changed in stages is split into parts, each with its own date.'],
+              ['Cause',       'Fire: at least half inside a 2026 fire perimeter (CWFIS). Clear-cut: outside 2026 fires, and at least a quarter inside a 2026 planned harvest block or within 250 m of a mapped forest road. Cause not confirmed: neither (mostly clear-cuts on new, unmapped roads).'],
+              ['Burned-area completion', 'A separate layer (dashed orange) inside 2026 fire perimeters, where the first pass misses burns because nearby reference forest burned too. Shown apart because it did not pass every accuracy check.'],
+              ['Updates',     'Each release adds new radar passes; areas can be added, split or re-dated, but keep their IDs. Over winter few new areas appear: detection stops at each tile’s first frost until thaw.'],
             ]} />
 
-            <p className="docs-subsection-title">Coming next: radar alerts from NISAR</p>
+            <p className="docs-subsection-title">Accuracy</p>
+            <DefTable rows={[
+              ['Areas',       '98.9% of mapped area is real forest disturbance (90.4% if unclear points count as wrong), from random points read on Sentinel-2.'],
+              ['Dates',       '83% within 12 days and 92% within 30 days of the change seen on Sentinel-2 (141 points).'],
+              ['Cause',       'In a blind test set before the rule was checked: fire 50 of 50, clear-cut 45 of 48.'],
+              ['Who checked', 'The points were read by an AI model (Claude) that did not see the map label, not by a person: a strong internal check, not an independent field validation.'],
+              ['Limits',      'Precision first: many disturbances are missed, above all inside large fires, so an empty place is not proof of no change. South of 47°N is not mapped. Salvage logging is not a class of its own yet.'],
+            ]} />
             <p>
-              Optical satellites can’t see through cloud and smoke, and boreal summers are cloudy, so
-              a cut can go unseen for weeks. The next source of alerts is NISAR, the NASA–ISRO Synthetic
-              Aperture Radar mission launched in July 2025. Its L-band radar works day and night through
-              cloud and smoke, and its long wavelength responds to woody forest structure, the trunks and
-              branches that a harvest removes. NISAR images almost all of Earth’s land every 12 days.
-            </p>
-            <p>
-              The team is developing radar-based change detection for the boreal FMUs. Once it has been
-              validated against official harvest records, NISAR alerts will appear alongside the optical
-              ones, in the same panel and the same emails, labelled with their source. Nothing will change
-              in how you watch areas or FMUs.
+              Method, accuracy pages and the GIS files of each release: the project’s public site,{' '}
+              <a href="https://nisar-v4.netlify.app" target="_blank" rel="noopener noreferrer">nisar-v4.netlify.app</a>.
+              Contains modified NISAR data (NASA / ISRO, ASF DAAC) and Copernicus Sentinel data.
             </p>
           </div>
-
           <hr className="infopage-divider" />
 
           {/* ── 2. Satellite Imagery & Basemaps ── */}
@@ -397,7 +398,7 @@ function DocumentationPage({ onBack, initialSection = null }) {
               ['Coverage',    'All of Ontario, whatever FMUs are selected.'],
               ['Snapshots',   '2015, 2020 and 2025. The map shows the latest snapshot not after the selected year.'],
               ['Resolution',  '30 m.'],
-              ['Display',     'The colour scale runs from 0 to 180 t/ha; denser stands share the darkest colour. Values above 254 t/ha are stored as 254, which is rare in Ontario.'],
+              ['Display',     'The colour scale runs from 0 to 180 t/ha; denser stands share the darkest colour. Pixels with no tree biomass (water, bare ground) are left clear. Values above 254 t/ha are stored as 254, which is rare in Ontario.'],
               ['2010',        'The 2010 layer is an earlier biomass product (SAR and optical imagery fusion), kept for reference. It is not comparable with SCANFI.'],
             ]} />
             <p className="docs-subsection-title">Accuracy</p>

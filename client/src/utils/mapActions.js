@@ -17,8 +17,8 @@
  *   highlight_layer   the same for every other module, from the app's own COGs
  *                     (cogFinder.js): largest burned areas, harvest blocks, AI
  *                     clearcuts, core caribou habitat patches, logging scars.
- *   highlight_alerts  disturbance alerts already loaded in the app (largest,
- *                     newest, or confirmed only).
+ *   highlight_alerts  Disturbance Alerts, the NISAR release's parts (largest,
+ *                     newest, or one cause).
  *
  * These finders are the only way the agent draws a shape tied to a specific
  * place: a generic FMU outline says nothing a query didn't already ask for, so
@@ -325,19 +325,21 @@ async function layerRings(shape, ctx) {
 }
 
 /**
- * highlight_alerts: alerts the app has loaded (signed in, last 180 days),
- * filtered to the region(s), ranked largest or newest first.
+ * highlight_alerts: Disturbance Alerts (NISAR release parts, outlined by
+ * their bounding boxes), filtered to the region(s) and cause, ranked largest
+ * or newest first.
  */
 function alertRings(shape, ctx) {
   const all = Array.isArray(ctx.alerts) ? ctx.alerts : [];
-  if (!all.length) return { rings: [], error: 'no disturbance alerts loaded (sign in and open Disturbance Alerts)' };
+  if (!all.length) return { rings: [], error: 'the disturbance alerts could not be loaded' };
   const regions = shape.region ? finderRegions(shape, ctx) : null;
   const days = Number(shape.days) > 0 ? Number(shape.days) : null;
   const now = Date.now();
   const picked = all.filter((f) => {
     const p = f.properties || {};
     if (regions && !regions.includes(regionKey(p.region))) return false;
-    if (shape.confirmedOnly && p.status !== 'confirmed') return false;
+    if (shape.confirmedOnly && p.status && p.status !== 'confirmed') return false;
+    if (shape.cause && p.cause && p.cause !== shape.cause) return false;
     if (days && now - new Date(p.firstDetected).getTime() > days * 86400000) return false;
     return true;
   });
@@ -353,7 +355,10 @@ function alertRings(shape, ctx) {
     const featureRings = g?.type === 'Polygon' ? [g.coordinates[0]] : g?.type === 'MultiPolygon' ? g.coordinates.map((p) => p[0]) : [];
     featureRings.forEach((ring) => {
       rings.push(ring);
-      labels.push(`${f.properties.status === 'confirmed' ? 'Confirmed' : 'Provisional'} alert, ${fmtHa(f.properties.areaHa || 0)}, ${String(f.properties.firstDetected).slice(0, 10)}`);
+      const kind = f.properties.cause
+        ? ({ harvest: 'Clear-cut', fire: 'Fire', unconfirmed: 'Cause not confirmed' }[f.properties.cause] || 'Disturbance')
+        : (f.properties.status === 'confirmed' ? 'Confirmed' : 'Provisional');
+      labels.push(`${kind} alert ${String(f.properties.id || '').replace('_', '-')}, ${fmtHa(f.properties.areaHa || 0)}, ${String(f.properties.firstDetected).slice(0, 10)}`.replace(' alert , ', ' alert, '));
     });
   });
   return rings.length ? { rings, labels } : { rings: [], error: 'no alerts match that query' };

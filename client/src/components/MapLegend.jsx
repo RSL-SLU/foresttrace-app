@@ -3,10 +3,10 @@ import {
   rampCss, scanfiSnapshot,
 } from '../utils/borealLayers';
 import { CARIBOU_VISIBLE_CLASSES, caribouClassesFor } from '../utils/caribouClasses';
-import { ALERT_AGE_BUCKETS, ageColor } from '../utils/alerts';
 import { wildfireColorFor } from '../utils/wildfireClasses';
 import { densityLegend } from '../utils/ariDensity';
 import { LAG_CLASSES } from '../utils/reportingLag';
+import { NISAR_CLASS_INFO } from '../utils/nisarAlerts';
 
 // The original biomass-density PNGs, low to high (was a vertical bar in BiomassModule)
 const BIOMASS_DENSITY_GRADIENT = 'linear-gradient(90deg, rgb(220,180,140) 0%, rgb(255,120,0) 8%, '
@@ -161,6 +161,7 @@ function MapLegend({
       <div className="map-legend-group" key="scanfi">
         <p className="map-legend-heading">Biomass (SCANFI) · {scanfiSnapshot(Number(year) || 2025)} snapshot</p>
         <Ramp background={rampCss(BIOMASS_RAMP)} labels={['0', String(BIOMASS_MAX / 2), `${BIOMASS_MAX}+ t/ha`]} />
+        <p className="map-legend-note-muted">All of Ontario. Water and ground without trees are left clear.</p>
       </div>,
     );
   }
@@ -185,15 +186,11 @@ function MapLegend({
     );
   }
 
-  if (on('alerts', 'disturbance-alerts')) {
+  if (on('nisar', 'nisar-alerts') || on('nisar', 'nisar-outlines')) {
     sections.push(
-      <div className="map-legend-group" key="alerts">
-        <p className="map-legend-heading">Disturbance alerts · age</p>
-        {ALERT_AGE_BUCKETS.map((b) => (
-          <Item key={b.label} color={ageColor(b.maxDays === Infinity ? 999 : b.maxDays)}>{b.label}</Item>
-        ))}
-        <Item line="solid">Confirmed (repeated vegetation loss)</Item>
-        <Item line="dashed">Provisional (seen once or twice)</Item>
+      <div className="map-legend-group" key="nisar">
+        <p className="map-legend-heading">Disturbance alerts · NISAR radar 2026</p>
+        {Object.entries(NISAR_CLASS_INFO).map(([code, c]) => <Item key={code} color={c.color}>{c.label}</Item>)}
       </div>,
     );
   }

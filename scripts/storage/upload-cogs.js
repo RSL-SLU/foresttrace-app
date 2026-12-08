@@ -20,13 +20,19 @@
  *       .../foresttrace_cogs/{clearcut-status-v2, clearcut-status-acc-v2, ...}
  *   - any folder of .tif files, with --layer <layer>
  *
+ * Some layers keep other files beside their COGs (see `extras` in
+ * api/_uploadTargets.js): a NISAR release folder, nisar-v1/, also holds
+ * areas_<year>.pmtiles, summary_<year>.json and the p/ f/ img/ s2/ evidence
+ * folders, about 27,000 files. Those go up too, the index files last.
+ *
  * Options:
  *   --layer <prefix>    layer for a folder whose name isn't one
  *   --dry-run           check everything, upload nothing
  *   --yes               don't ask before uploading when some files were rejected
  *   --overwrite         confirm replacement of existing files (requires admin grant)
+ *   --skip-existing     leave files that are already there alone (resume an interrupted run)
  *   --no-stats          skip refreshing chart stats afterwards
- *   --concurrency <n>   parallel uploads (default 3)
+ *   --concurrency <n>   parallel uploads (default 3; 12 suits a NISAR release)
  *
  * Environment: FORESTTRACE_URL and FORESTTRACE_TOKEN override the saved login.
  */
@@ -36,12 +42,13 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 const { upload } = require('@vercel/blob/client');
-const { TARGETS_BY_PREFIX } = require('../../api/_uploadTargets');
+const { TARGETS_BY_PREFIX, contentTypeFor, isExtraFile } = require('../../api/_uploadTargets');
 const { refreshStatsForPrefix } = require('../stats/refresh-stats');
 
 const CRED_FILE = path.join(os.homedir(), '.foresttrace', 'credentials.json');
 const MULTIPART_BYTES = 50 * 1024 * 1024;
 const BATCH = 1000; // server's per-request limit for check/complete
+const RETRIES = 3;
 
 // ---------- small helpers ----------
 
@@ -57,6 +64,7 @@ function parseArgs(argv) {
     if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--yes' || a === '-y') opts.yes = true;
     else if (a === '--overwrite') opts.overwrite = true;
+    else if (a === '--skip-existing') opts.skipExisting = true;
     else if (a === '--no-stats') opts.noStats = true;
     else if (a === '--layer') opts.layer = argv[++i];
     else if (a === '--url') opts.url = argv[++i];
@@ -158,11 +166,33 @@ function tifsIn(dir) {
     .sort();
 }
 
+/**
+ * A layer's files beyond its COGs, as names relative to its folder
+ * ('summary_2026.json', 'img/1000_1_a.webp'): the extensions and sub-folders
+ * its `extras` allow, nothing else.
+ */
+function extrasIn(dir, extras) {
+  const ok = (name) => extras.ext.includes(path.extname(name).toLowerCase());
+  const out = [];
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (d.isFile() && ok(d.name)) out.push(d.name);
+    else if (d.isDirectory() && extras.dirs.includes(d.name)) {
+      for (const f of fs.readdirSync(path.join(dir, d.name), { withFileTypes: true })) {
+        if (f.isFile() && ok(f.name)) out.push(`${d.name}/${f.name}`);
+      }
+    }
+  }
+  return out.sort();
+}
+
 /** [{ prefix, dir, fileName }] for everything the folder argument points at. */
 function collect(folder, layer) {
   const abs = path.resolve(folder);
   if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) fail(`Not a folder: ${abs}`);
-  const items = (prefix, dir) => tifsIn(dir).map((fileName) => ({ prefix, dir, fileName }));
+  const items = (prefix, dir) => {
+    const extras = TARGETS_BY_PREFIX.get(prefix)?.extras;
+    return [...tifsIn(dir), ...(extras ? extrasIn(dir, extras) : [])].map((fileName) => ({ prefix, dir, fileName }));
+  };
 
   if (layer) {
     if (!TARGETS_BY_PREFIX.has(layer)) fail(`Unknown layer ${layer}. Known: ${[...TARGETS_BY_PREFIX.keys()].join(', ')}`);
@@ -194,7 +224,9 @@ async function run(opts) {
   console.log(`Found ${files.length} file(s) in ${new Set(files.map((f) => f.prefix)).size} layer(s). Checking with ${creds.url}…\n`);
 
   const results = [];
-  for (const part of chunk(files, BATCH)) {
+  const checking = chunk(files, BATCH);
+  for (const [i, part] of checking.entries()) {
+    if (checking.length > 3) process.stdout.write(`  checking ${i + 1}/${checking.length}\r`);
     const json = await api(creds, 'POST', '/api/uploads?action=check', {
       items: part.map(({ prefix, fileName }) => ({ prefix, fileName })),
     });
@@ -202,21 +234,29 @@ async function run(opts) {
     if (!json.regionCheck) console.log('  (no manifest yet: region spelling not checked)');
   }
 
-  const ready = results.filter((r) => r.ok);
+  // --skip-existing: what is already there is neither replaced nor an error
+  const skipped = opts.skipExisting ? results.filter((r) => r.ok && r.overwrites) : [];
+  const ready = results.filter((r) => r.ok && !skipped.includes(r));
   const rejected = results.filter((r) => !r.ok);
   const replacing = ready.filter((r) => r.overwrites);
   const byPrefix = (list) => list.reduce((acc, r) => ((acc[r.prefix] ??= []).push(r), acc), {});
   for (const [prefix, list] of Object.entries(byPrefix(results))) {
-    const ok = list.filter((r) => r.ok).length;
-    console.log(`  ${prefix}: ${ok} ready, ${list.length - ok} rejected`);
+    const ok = list.filter((r) => r.ok && !skipped.includes(r)).length;
+    const skip = list.filter((r) => skipped.includes(r)).length;
+    console.log(`  ${prefix}: ${ok} ready, ${list.length - ok - skip} rejected${skip ? `, ${skip} already there (skipped)` : ''}`);
   }
+  // Long lists (a NISAR release is ~27,000 files) are cut short on screen
+  const show = (list, fmt) => {
+    list.slice(0, 25).forEach((r) => console.log(fmt(r)));
+    if (list.length > 25) console.log(`  …and ${list.length - 25} more`);
+  };
   if (rejected.length) {
     console.log('\nRejected:');
-    rejected.forEach((r) => console.log(`  ${r.prefix}/${r.fileName}: ${r.error}`));
+    show(rejected, (r) => `  ${r.prefix}/${r.fileName}: ${r.error}`);
   }
   if (replacing.length) {
     console.log(`\nWill replace ${replacing.length} existing file(s):`);
-    replacing.forEach((r) => console.log(`  ${r.prefix}/${r.fileName}`));
+    show(replacing, (r) => `  ${r.prefix}/${r.fileName}`);
   }
 
   if (opts.dryRun) {
@@ -241,42 +281,87 @@ async function run(opts) {
   console.log(`\nUploading ${ready.length} file(s), ${mb(totalBytes)}…`);
   const done = [];
   const failed = [];
-  let next = 0;
-  async function worker() {
-    while (next < ready.length) {
-      const r = ready[next];
-      next += 1;
-      const local = path.join(r.dir, r.fileName);
+  const started = Date.now();
+  // One line per file for a normal layer; progress every 500 for a big release
+  const quiet = ready.length > 200;
+
+  async function uploadOne(r) {
+    const local = path.join(r.dir, r.fileName);
+    const contentType = contentTypeFor(r.fileName) || 'image/tiff';
+    for (let attempt = 1; ; attempt += 1) {
       try {
-        const body = await fs.openAsBlob(local, { type: 'image/tiff' });
+        const body = await fs.openAsBlob(local, { type: contentType });
         await upload(r.pathname, body, {
           access: 'public',
           handleUploadUrl: `${creds.url}/api/uploads`,
           headers: { Authorization: `Bearer ${creds.token}` },
-          contentType: 'image/tiff',
+          contentType,
           multipart: body.size > MULTIPART_BYTES,
         });
-        done.push(r);
-        console.log(`  ok   ${r.pathname}  (${mb(body.size)})  [${done.length + failed.length}/${ready.length}]`);
+        return body.size;
       } catch (err) {
-        failed.push(r);
-        console.error(`  FAIL ${r.pathname}: ${err.message}`);
+        if (attempt >= RETRIES) throw err;
+        await new Promise((resolve) => { setTimeout(resolve, 1000 * attempt); });
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(opts.concurrency, ready.length) }, worker));
 
-  if (done.length) {
+  async function uploadAll(list) {
+    let next = 0;
+    async function worker() {
+      while (next < list.length) {
+        const r = list[next];
+        next += 1;
+        try {
+          const size = await uploadOne(r);
+          done.push(r);
+          const n = done.length + failed.length;
+          if (!quiet) console.log(`  ok   ${r.pathname}  (${mb(size)})  [${n}/${ready.length}]`);
+          else if (n % 500 === 0) console.log(`  ${n}/${ready.length}  (${Math.round((Date.now() - started) / 1000)} s)`);
+        } catch (err) {
+          failed.push(r);
+          console.error(`  FAIL ${r.pathname}: ${err.message}`);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(opts.concurrency, list.length) }, worker));
+  }
+
+  // A layer's index files (a NISAR release's summary and PMTiles) go last,
+  // and only if everything else made it: the panel lists what they name.
+  const isLast = (r) => {
+    const last = TARGETS_BY_PREFIX.get(r.prefix)?.extras?.last;
+    return Boolean(last && !r.fileName.includes('/') && last.test(r.fileName));
+  };
+  await uploadAll(ready.filter((r) => !isLast(r)));
+  const lastFiles = ready.filter(isLast);
+  if (lastFiles.length && failed.length) {
+    console.error(`\n${failed.length} file(s) failed, so ${lastFiles.map((r) => r.fileName).join(' and ')} `
+      + 'were not uploaded. Re-run the same command with --skip-existing to finish.');
+  } else if (lastFiles.length) {
+    await uploadAll(lastFiles);
+  }
+  if (quiet) console.log(`  ${done.length + failed.length}/${ready.length}  (${Math.round((Date.now() - started) / 1000)} s)`);
+
+  // Only COGs are registered and indexed; the extras are served as they are.
+  const cogsDone = done.filter((r) => !isExtraFile(r.fileName));
+  if (cogsDone.length) {
     console.log('\nRegistering uploads and rebuilding the layer index…');
     let manifestOk = true;
-    for (const part of chunk(done, BATCH)) {
-      const json = await api(creds, 'POST', '/api/uploads?action=complete', { pathnames: part.map((r) => r.pathname) });
-      if (!json.manifestUpdated) {
+    const parts = chunk(cogsDone, BATCH);
+    for (const [i, part] of parts.entries()) {
+      const json = await api(creds, 'POST', '/api/uploads?action=complete', {
+        pathnames: part.map((r) => r.pathname),
+        rebuildManifest: i === parts.length - 1,
+      });
+      if (i === parts.length - 1 && !json.manifestUpdated) {
         manifestOk = false;
         console.error(`  manifest not updated: ${json.manifestError || 'unknown error'} -- ask an admin to rebuild it`);
       }
     }
     if (manifestOk) console.log('  ok  live in the map');
+  } else if (done.length) {
+    console.log('\n  ok  live (files are served as soon as they are up)');
   }
 
   console.log(`\nDone: ${done.length} uploaded, ${failed.length} failed, ${rejected.length} rejected.`);
@@ -284,8 +369,8 @@ async function run(opts) {
   // Same as upload-cogs-vercel.js: regenerate the charts' stats where a
   // generator exists (today: wildfire). Runs here, not on the server, because
   // the generators read local source data.
-  if (done.length && !opts.noStats) {
-    for (const [prefix, list] of Object.entries(byPrefix(done))) {
+  if (cogsDone.length && !opts.noStats) {
+    for (const [prefix, list] of Object.entries(byPrefix(cogsDone))) {
       const regions = [...new Set(list.map((r) => r.fileName.match(/^(.+?)(?:_\d{4})?\.tif$/i)?.[1]).filter(Boolean))];
       try {
         refreshStatsForPrefix(prefix, { regions });

@@ -86,16 +86,19 @@ function renderAlertDigest({ name, alerts, appUrl, manageUrl, unsubscribeUrl, ma
     : `${n} new disturbance alerts in your watched areas`;
   const listed = alerts.slice(0, maxListed);
   const anyMock = alerts.some((a) => a.mock);
+  const anyNisar = alerts.some((a) => a.cause);
+  // NISAR parts: cause and change date; the older OPERA-shaped alerts: status and loss
+  const CAUSES = { harvest: 'Clear-cut', fire: 'Fire', unconfirmed: 'Cause not confirmed' };
+  const DATE_SOURCES = { coh: 'NISAR coherence', opera: 'optical, OPERA DIST-ALERT', by: 'NISAR, first detection', early: 'before the first NISAR pass' };
+  const describe = (a) => (a.cause
+    ? `${CAUSES[a.cause] || a.cause} · change ${a.dateSource === 'by' ? 'seen by' : 'about'} ${fmtDate(a.firstDetected)}${a.dateSource ? ` (${DATE_SOURCES[a.dateSource] || a.dateSource})` : ''}`
+    : `First detected ${fmtDate(a.firstDetected)} · ${a.status === 'confirmed' ? 'Confirmed' : 'Provisional'}, ${a.confidence === 'high' ? 'high' : 'low'} confidence · up to ${a.vegLossPct}% vegetation loss`);
   const totalHa = alerts.reduce((s, a) => s + (a.areaHa || 0), 0);
 
   const rows = listed.map((a) => `
     <tr><td style="padding:12px 0;border-top:1px solid #e2e8f0;">
       <a href="${escapeHtml(a.link)}" style="color:#0f172a;font-weight:600;font-size:14px;text-decoration:none;">${escapeHtml(a.areaHa?.toLocaleString('en-US'))} ha · ${escapeHtml(a.regionLabel)}</a>
-      <div style="font-size:12px;color:#475569;margin-top:3px;">
-        First detected ${escapeHtml(fmtDate(a.firstDetected))} ·
-        ${a.status === 'confirmed' ? 'Confirmed' : 'Provisional'}, ${a.confidence === 'high' ? 'high' : 'low'} confidence ·
-        up to ${escapeHtml(a.vegLossPct)}% vegetation loss
-      </div>
+      <div style="font-size:12px;color:#475569;margin-top:3px;">${escapeHtml(describe(a))}</div>
       <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Watched: ${a.matchedBy.map(escapeHtml).join(', ')}</div>
     </td></tr>`).join('');
 
@@ -106,7 +109,7 @@ function renderAlertDigest({ name, alerts, appUrl, manageUrl, unsubscribeUrl, ma
   const bodyHtml = `
     <h1 style="margin:0 0 8px;font-size:18px;color:#0f172a;">${escapeHtml(subject)}</h1>
     <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
-      ${name ? `Hello ${escapeHtml(name)}, ` : ''}${n === 1 ? 'a new vegetation-loss alert was' : `${n} new vegetation-loss alerts (${Math.round(totalHa).toLocaleString('en-US')} ha in total) were`}
+      ${name ? `Hello ${escapeHtml(name)}, ` : ''}${n === 1 ? 'a new forest disturbance alert was' : `${n} new forest disturbance alerts (${Math.round(totalHa).toLocaleString('en-US')} ha in total) were`}
       detected where you asked to be notified.
     </p>
     ${anyMock ? '<p style="margin:0 0 16px;padding:8px 12px;background:#fef3c7;border-radius:6px;font-size:12px;color:#92400e;">Test data: these alerts are demo records, not real detections.</p>' : ''}
@@ -114,7 +117,9 @@ function renderAlertDigest({ name, alerts, appUrl, manageUrl, unsubscribeUrl, ma
     ${more}
     <p style="margin:24px 0 0;"><a href="${escapeHtml(appUrl)}" style="display:inline-block;background:#7c3aed;color:#ffffff;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;">Open Disturbance Alerts</a></p>
     <p style="margin:16px 0 0;font-size:12px;color:#64748b;line-height:1.5;">
-      Alerts follow NASA OPERA DIST-ALERT-HLS: provisional alerts can still change or be withdrawn once later satellite passes are in.
+      ${anyNisar
+    ? 'Alerts come from NASA-ISRO NISAR L-band radar (a research product, released every two weeks). Dates and causes can be revised in later releases, and many disturbances are missed: no alert is not proof of no change.'
+    : 'Alerts follow NASA OPERA DIST-ALERT-HLS: provisional alerts can still change or be withdrawn once later satellite passes are in.'}
     </p>`;
 
   const footerHtml = `You get this because you watch areas or FMUs in ForestTrace.
@@ -124,7 +129,7 @@ function renderAlertDigest({ name, alerts, appUrl, manageUrl, unsubscribeUrl, ma
   const text = [
     subject,
     '',
-    ...listed.map((a) => `- ${a.areaHa} ha, ${a.regionLabel}; first detected ${fmtDate(a.firstDetected)}; ${a.status}, ${a.confidence} confidence; up to ${a.vegLossPct}% loss. Watched: ${a.matchedBy.join(', ')}\n  ${a.link}`),
+    ...listed.map((a) => `- ${a.areaHa} ha, ${a.regionLabel}; ${describe(a)}. Watched: ${a.matchedBy.join(', ')}\n  ${a.link}`),
     n > listed.length ? `...and ${n - listed.length} more.` : '',
     anyMock ? 'Test data: these alerts are demo records, not real detections.' : '',
     '',

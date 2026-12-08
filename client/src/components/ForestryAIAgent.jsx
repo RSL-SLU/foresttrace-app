@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { extractMapAction, actionToFeatures, availableRegionIds } from '../utils/mapActions';
 import { finderCoverage } from '../utils/cogFinder';
+import { nisarAlertFeatures } from '../utils/nisarAlerts';
 import StoryMapGenerator from './StoryMapGenerator';
 
 function renderContent(text) {
@@ -169,11 +170,11 @@ function ForestryAIAgent({
       }
       if (action && onProposeFeatures) {
         // Finders without a region or year use the FMUs and year on the map;
-        // alert finders read the alerts the app has already loaded
+        // alert finders read the NISAR release (its summary, cached once loaded)
         const { features, rejected } = await actionToFeatures(action, {
           regions: selectedFMUs || [],
           year: selectedYear,
-          alerts: moduleData?.alerts?.all || [],
+          alerts: action.action === 'highlight_alerts' ? await nisarAlertFeatures() : [],
         });
         // Success needs no note: the shapes are on the map, and the model has
         // already said in prose what it drew.

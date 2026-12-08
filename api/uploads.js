@@ -29,6 +29,9 @@ const {
   validateFileName,
   regionsFromManifest,
   parsePathname,
+  contentTypeFor,
+  isExtraFile,
+  TARGETS_BY_PREFIX,
 } = require('./_uploadTargets');
 const {
   rebuildManifestVercel,
@@ -66,24 +69,26 @@ async function blobExists(pathname) {
 }
 
 /**
- * Every blob under cogs/<prefix>/, keyed by pathname. One listing per folder
- * instead of a HEAD per file keeps a several-hundred-file batch inside the
- * function's time limit.
+ * Every blob directly in one folder (e.g. 'cogs/<prefix>/' or
+ * 'cogs/<prefix>/img/'), keyed by pathname; sub-folders are not descended
+ * into. One listing per folder instead of a HEAD per file keeps a
+ * several-hundred-file batch inside the function's time limit.
  */
-async function listFolder(prefix) {
+async function listFolder(dir) {
   const blobs = new Map();
   let cursor;
   do {
-    const page = await list({ prefix: `cogs/${prefix}/`, token: blobToken(), cursor, limit: 1000 });
+    const page = await list({ prefix: dir, mode: 'folded', token: blobToken(), cursor, limit: 1000 });
     for (const b of page.blobs || []) blobs.set(b.pathname, b);
     cursor = page.hasMore ? page.cursor : undefined;
   } while (cursor);
   return blobs;
 }
 
-/** listFolder for each distinct prefix, merged into one map. */
-async function listFolders(prefixes) {
-  const maps = await Promise.all([...new Set(prefixes)].map(listFolder));
+/** listFolder for the folder of each pathname, merged into one map. */
+async function listFolders(pathnames) {
+  const dirs = new Set(pathnames.map((p) => p.slice(0, p.lastIndexOf('/') + 1)));
+  const maps = await Promise.all([...dirs].map(listFolder));
   return new Map(maps.flatMap((m) => [...m]));
 }
 
@@ -142,17 +147,23 @@ module.exports = async function handler(req, res) {
         onBeforeGenerateToken: async (pathname) => {
           const parts = parsePathname(pathname);
           if (!parts) throw new Error('Uploads must go to cogs/<folder>/<file>.tif');
-          const check = checkName(userDoc, parts.prefix, parts.fileName, await knownRegions());
+          const target = TARGETS_BY_PREFIX.get(parts.prefix);
+          // Region spelling is checked against the manifest only where a
+          // target has no list of its own; the extra files have no region.
+          const needsManifest = !target?.regions && !isExtraFile(parts.fileName);
+          const check = checkName(userDoc, parts.prefix, parts.fileName, needsManifest ? await knownRegions() : null);
           if (!check.ok) throw new Error(check.error);
           const canOverwrite = overwritePrefixesFor(userDoc).includes(parts.prefix);
-          if (await blobExists(pathname) && !canOverwrite) throw new Error(EXISTS_ERROR);
+          // Allowed to replace: no need to ask whether it exists (one storage
+          // operation per file saved, which adds up over a 27,000-file release).
+          if (!canOverwrite && await blobExists(pathname)) throw new Error(EXISTS_ERROR);
           return {
-            allowedContentTypes: ['image/tiff'],
+            allowedContentTypes: [contentTypeFor(parts.fileName) || 'image/tiff'],
             maximumSizeInBytes: MAX_BYTES,
             validUntil: Date.now() + TOKEN_TTL_MS,
             addRandomSuffix: false,
             allowOverwrite: canOverwrite,
-            cacheControlMaxAge: 31536000,
+            cacheControlMaxAge: target?.cacheMaxAge || 31536000,
           };
         },
         // No onUploadCompleted: Vercel's callback cannot reach localhost or a
@@ -182,7 +193,9 @@ module.exports = async function handler(req, res) {
       const regions = await knownRegions();
       const allowed = new Set(allowedPrefixesFor(userDoc));
       const overwriteAllowed = new Set(overwritePrefixesFor(userDoc));
-      const existing = await listFolders(items.map((i) => i.prefix).filter((p) => allowed.has(p)));
+      const existing = await listFolders(items
+        .filter((i) => allowed.has(i.prefix) && parsePathname(`cogs/${i.prefix}/${i.fileName}`))
+        .map((i) => `cogs/${i.prefix}/${i.fileName}`));
       const seen = new Set();
       const results = items.map(({ prefix, fileName }) => {
         const r = checkName(userDoc, prefix, fileName, regions);
@@ -191,18 +204,24 @@ module.exports = async function handler(req, res) {
         if (r.ok && seen.has(r.pathname)) error = 'Listed twice';
         else if (r.ok && exists && !overwriteAllowed.has(prefix)) error = EXISTS_ERROR;
         seen.add(r.pathname);
-        return { prefix, fileName, pathname: r.pathname, ok: !error, error, overwrites: !error && exists };
+        return {
+          prefix, fileName, pathname: r.pathname, ok: !error, error, overwrites: !error && exists,
+          existingSize: exists ? existing.get(r.pathname).size : null,
+        };
       });
       return res.status(200).json({ results, regionCheck: Boolean(regions) });
     }
 
+    // Body: { pathnames: [...], rebuildManifest?: false }. Records COGs only:
+    // a target's extra files (NISAR's image chips) are not in the uploads log
+    // or the manifest. A multi-batch run asks for the rebuild on its last call.
     if (req.method === 'POST' && action === 'complete') {
       const allowed = new Set(allowedPrefixesFor(userDoc));
       const wanted = (Array.isArray(body.pathnames) ? body.pathnames : [])
         .slice(0, MAX_FILES_PER_BATCH)
         .map((p) => ({ pathname: p, parts: parsePathname(p) }))
-        .filter((x) => x.parts && allowed.has(x.parts.prefix));
-      const stored = await listFolders(wanted.map((x) => x.parts.prefix));
+        .filter((x) => x.parts && allowed.has(x.parts.prefix) && !isExtraFile(x.parts.fileName));
+      const stored = await listFolders(wanted.map((x) => x.pathname));
       const ops = [];
       for (const { pathname, parts } of wanted) {
         const blob = stored.get(pathname);
@@ -232,7 +251,7 @@ module.exports = async function handler(req, res) {
 
       let manifestUpdated = false;
       let manifestError = null;
-      if (recorded.length) {
+      if (body.rebuildManifest === true || (recorded.length && body.rebuildManifest !== false)) {
         try {
           await rebuildManifestVercel({ token: blobToken(), quiet: true });
           manifestUpdated = true;
