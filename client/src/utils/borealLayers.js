@@ -172,6 +172,10 @@ export const BIOMASS_MAX = 180;
 export const BIOMASS_RAMP = [[0, '#ffffcc'], [0.25, '#c2e699'], [0.5, '#78c679'], [0.75, '#31a354'], [1, '#006837']];
 const BIOMASS_LUT = rampLut(BIOMASS_RAMP);
 export const SCANFI_YEARS = [2015, 2020, 2025];
+// The province is cut in 2x2 tiles (build-scanfi-ontario.py --split 2), each
+// under Vercel Blob's 512 MB cache limit: cogs/scanfi-ontario-v2/ontario<n>_<year>.tif.
+// Only used to probe when the manifest is unavailable; the manifest lists the files.
+export const SCANFI_TILES = ['ontario1', 'ontario2', 'ontario3', 'ontario4'];
 
 /** The SCANFI snapshot shown for a map year: the latest one not after it (2015 before that). */
 export function scanfiSnapshot(year) {

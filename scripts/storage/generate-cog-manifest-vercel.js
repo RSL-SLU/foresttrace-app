@@ -109,11 +109,35 @@ async function rebuildManifestVercel({
     }
   }
 
-  // Preserve tile coverage from R2 if R2 credentials exist, so existing tile
-  // discovery remains intact if tiles are checked against the same manifest.
+  // PNG tile pyramids (tiles/<layer>/<region>_<year>[_<product>]/{z}/{x}/{y}.png)
+  // live in this Blob store since the move off R2: list their folders here.
+  // The app reads manifest.tiles to request only the region-years that exist;
+  // without it, it asks every selected FMU and gets a 404 per missing tile.
+  const TILE_DIR = /^([a-z0-9]+)_(\d{4})(?:_[a-z]+)?$/;
   let tiles = {};
   let tilesFromR2 = false;
+  try {
+    const top = await listDir('tiles/');
+    for (const layerDir of top.folders) {
+      const layer = layerDir.slice('tiles/'.length).replace(/\/$/, '');
+      const byRegion = {};
+      for (const dir of (await listDir(layerDir)).folders) {
+        const match = dir.slice(layerDir.length).replace(/\/$/, '').match(TILE_DIR);
+        if (!match) continue;
+        (byRegion[match[1]] ??= []).push(Number(match[2]));
+      }
+      for (const region of Object.keys(byRegion)) byRegion[region].sort((a, b) => a - b);
+      if (Object.keys(byRegion).length) tiles[layer] = byRegion;
+    }
+  } catch (err) {
+    log(`Could not list tiles/ in Vercel Blob: ${err.message}`);
+    tiles = {};
+  }
+  const tilesFromBlob = Object.keys(tiles).length > 0;
+
+  // Older setup: tiles on R2, listed when R2 credentials are present.
   if (
+    !tilesFromBlob &&
     process.env.CLOUDFLARE_ACCOUNT_ID &&
     process.env.R2_ACCESS_KEY_ID &&
     process.env.R2_SECRET_ACCESS_KEY &&
@@ -129,8 +153,6 @@ async function rebuildManifestVercel({
           secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
         },
       });
-      // An optional product suffix is allowed: biomass folders are <region>_<year>_agb
-      const TILE_DIR = /^([a-z0-9]+)_(\d{4})(?:_[a-z]+)?$/;
       const layerDirs = await s3.send(new ListObjectsV2Command({
         Bucket: process.env.R2_BUCKET_NAME,
         Prefix: 'tiles/',
@@ -160,7 +182,7 @@ async function rebuildManifestVercel({
         for (const region of Object.keys(byRegion)) byRegion[region].sort((a, b) => a - b);
         if (Object.keys(byRegion).length) tiles[layer] = byRegion;
       }
-      tilesFromR2 = true;
+      tilesFromR2 = Object.keys(tiles).length > 0;
     } catch (_) {
       tiles = {};
     }
@@ -169,12 +191,14 @@ async function rebuildManifestVercel({
   // Without R2 (the in-app upload route, or a machine with no .env.r2) the tile
   // listing cannot be rebuilt, so carry over the published one. Writing {} here
   // would wipe the coverage the clearcut layers read from manifest.tiles.
-  if (!tilesFromR2) {
+  // Neither found any: keep the published coverage rather than write {}, which
+  // makes the app request every FMU's tiles (a 404 storm on Biomass Density).
+  if (!tilesFromBlob && !tilesFromR2) {
     try {
       const meta = await head(MANIFEST_KEY, { token });
       const res = await fetch(meta.url, { cache: 'no-store' });
       if (res.ok) tiles = (await res.json()).tiles || {};
-      log('R2 not available -- kept tile coverage from the published manifest');
+      log('No tiles listed in Blob or R2 -- kept tile coverage from the published manifest');
     } catch (_) {
       // No published manifest yet: nothing to keep.
     }

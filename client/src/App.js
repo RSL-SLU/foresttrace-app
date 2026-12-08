@@ -57,7 +57,7 @@ import { TINTED_LAYER_IDS, tintedTileUrl } from './utils/tintedTileProtocol';
 import { summarizeDrawing } from './utils/drawnShapeContext';
 import { getCogCoverage, getTileCoverage, getStaticCogCoverage, getCogVersions } from './utils/clearcutCogCoverage';
 import {
-  ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn, scanfiSnapshot, SCANFI_YEARS,
+  ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn, scanfiSnapshot, SCANFI_YEARS, SCANFI_TILES,
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
 import { geometryBounds } from './utils/alerts';
@@ -1583,7 +1583,7 @@ function App() {
     Promise.all([
       Promise.all(wanted.map(({ prefix, cogPrefix, isStatic, year, regions, province }) => (
         (province
-          ? getCogCoverage([{ region: 'ontario', years: SCANFI_YEARS }], prefix)
+          ? getCogCoverage(SCANFI_TILES.map((region) => ({ region, years: SCANFI_YEARS })), prefix)
           : isStatic
           ? getStaticCogCoverage(regions, cogPrefix)
           : getCogCoverage(regions.map((region) => ({ region, years: [year] })), cogPrefix || prefix))
