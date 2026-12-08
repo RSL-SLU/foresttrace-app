@@ -11,6 +11,11 @@ import { nisarAreasUrl, NISAR_CAUSES, NISAR_FILL } from '../utils/nisarAlerts';
  * untouched. The per-FMU COG (the module's other layer) does the fill inside
  * the 39 FMUs; these layers draw every area (the Far North too) and take the
  * clicks. Filters follow the panel: FMUs, causes and the period.
+ *
+ * Primary forest (ForestTrace, from primary_<year>.json): `primary` is
+ * { mode: 'highlight' | 'only', ids: { parts, fill } } or null. Highlight
+ * rings the areas in primary forest in teal and fades the others; only
+ * hides the others.
  */
 
 const SOURCE = 'nisar-v1';
@@ -20,33 +25,51 @@ const F_FILL = 'nisar-v1-fill-fill';
 const F_LINE = 'nisar-v1-fill-line';
 const SEL = 'nisar-v1-selected';
 const FSEL = 'nisar-v1-fill-selected';
-const LAYERS = [P_FILL, F_FILL, F_LINE, P_LINE, SEL, FSEL];
+const PH = 'nisar-v1-parts-primary';
+const FH = 'nisar-v1-fill-primary';
+const LAYERS = [P_FILL, F_FILL, F_LINE, P_LINE, PH, FH, SEL, FSEL];
+const PRIMARY_COLOR = '#0d9488';
+const NONE = { parts: [], fill: [] };
 
 const causeColor = ['match', ['get', 'cause'],
   ...NISAR_CAUSES.flatMap((c) => [c.key, c.color]), NISAR_CAUSES[2].color];
 
-function filters({ fmus, causes, from, to, onlyIds }) {
+function filters({ fmus, causes, from, to, primary }) {
   const region = fmus?.length ? ['in', ['get', 'region'], ['literal', fmus]] : true;
   const period = ['all', ['>=', ['get', 'date'], from || '0'], ['<=', ['get', 'date'], to || '9']];
   const early = !from ? true : ['!=', ['get', 'src'], 'early'];
   const part = ['all', region, ['in', ['coalesce', ['get', 'cause'], 'unconfirmed'], ['literal', causes]],
     ['any', ['==', ['get', 'src'], 'early'], period], early];
   const fill = ['all', region, period, causes.includes('fire')];
-  // onlyIds (ForestTrace's primary-forest option): only these parts / patches
-  if (onlyIds) {
-    part.push(['in', ['get', 'id'], ['literal', onlyIds.parts]]);
-    fill.push(['in', ['get', 'id'], ['literal', onlyIds.fill]]);
-  }
-  return { part, fill };
+  const ids = primary?.ids || NONE;
+  const inPart = ['in', ['get', 'id'], ['literal', ids.parts]];
+  const inFill = ['in', ['get', 'id'], ['literal', ids.fill]];
+  if (primary?.mode === 'only') { part.push(inPart); fill.push(inFill); }
+  // the teal rings: drawn in both modes, empty when the option is off
+  const on = !!primary;
+  return { part, fill, partHi: ['all', on, inPart, ...part.slice(1)], fillHi: ['all', on, inFill, ...fill.slice(1)] };
+}
+
+// Highlight: areas outside primary forest fade to a third
+function partOpacity(primary) {
+  const dim = primary?.mode === 'highlight';
+  const v = (x) => (dim ? ['case', ['in', ['get', 'id'], ['literal', primary.ids.parts]], x, x / 3] : x);
+  return ['interpolate', ['linear'], ['zoom'], 5, v(0.85), 11, v(0.35), 14, v(0.15)];
+}
+function fillOpacity(primary) {
+  return primary?.mode === 'highlight' ? ['case', ['in', ['get', 'id'], ['literal', primary.ids.fill]], 0.18, 0.06] : 0.18;
+}
+function lineOpacity(primary, kind) {
+  return primary?.mode === 'highlight' ? ['case', ['in', ['get', 'id'], ['literal', primary.ids[kind]]], 1, 0.35] : 1;
 }
 
 export default function useNisarPatches({
-  mapRef, mapReady, enabled, fillOn, fmus, causes, from, to, selectedId, onSelect, onlyIds = null,
+  mapRef, mapReady, enabled, fillOn, fmus, causes, from, to, selectedId, onSelect, primary = null,
 }) {
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const stateRef = useRef({});
-  stateRef.current = { fmus, causes, from, to, selectedId, fillOn, onlyIds };
+  stateRef.current = { fmus, causes, from, to, selectedId, fillOn, primary };
 
   useEffect(() => {
     const map = mapRef?.current;
@@ -56,18 +79,24 @@ export default function useNisarPatches({
       if (!map.getStyle?.()) return;
       if (!map.getSource(SOURCE)) map.addSource(SOURCE, { type: 'vector', url: `pmtiles://${nisarAreasUrl}` });
       const f = filters(stateRef.current);
+      const pr = stateRef.current.primary;
       const vis = stateRef.current.fillOn ? 'visible' : 'none';
       const add1 = (spec) => { if (!map.getLayer(spec.id)) map.addLayer(spec); };
       // completion patches: hatch-like light fill + dashed orange line
       add1({ id: F_FILL, type: 'fill', source: SOURCE, 'source-layer': 'fill', filter: f.fill, layout: { visibility: vis },
-        paint: { 'fill-color': NISAR_FILL.color, 'fill-opacity': 0.18 } });
+        paint: { 'fill-color': NISAR_FILL.color, 'fill-opacity': fillOpacity(pr) } });
       add1({ id: F_LINE, type: 'line', source: SOURCE, 'source-layer': 'fill', filter: f.fill, layout: { visibility: vis },
-        paint: { 'line-color': NISAR_FILL.color, 'line-width': 1.2, 'line-dasharray': [2, 1.5] } });
+        paint: { 'line-color': NISAR_FILL.color, 'line-width': 1.2, 'line-dasharray': [2, 1.5], 'line-opacity': lineOpacity(pr, 'fill') } });
       // parts: fill by cause (visible below z11, where the COG pixels are tiny), outline from z9
       add1({ id: P_FILL, type: 'fill', source: SOURCE, 'source-layer': 'parts', filter: f.part,
-        paint: { 'fill-color': causeColor, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.85, 11, 0.35, 14, 0.15] } });
+        paint: { 'fill-color': causeColor, 'fill-opacity': partOpacity(pr) } });
       add1({ id: P_LINE, type: 'line', source: SOURCE, 'source-layer': 'parts', filter: f.part, minzoom: 8,
-        paint: { 'line-color': causeColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 2] } });
+        paint: { 'line-color': causeColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 2], 'line-opacity': lineOpacity(pr, 'parts') } });
+      // primary forest: a teal ring outside the cause colour, from province zoom
+      add1({ id: FH, type: 'line', source: SOURCE, 'source-layer': 'fill', filter: f.fillHi, layout: { visibility: vis },
+        paint: { 'line-color': PRIMARY_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.5, 14, 3.5], 'line-offset': -1 } });
+      add1({ id: PH, type: 'line', source: SOURCE, 'source-layer': 'parts', filter: f.partHi,
+        paint: { 'line-color': PRIMARY_COLOR, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 2, 14, 4], 'line-gap-width': ['interpolate', ['linear'], ['zoom'], 8, 0, 14, 2] } });
       add1({ id: SEL, type: 'line', source: SOURCE, 'source-layer': 'parts',
         filter: ['==', ['get', 'id'], stateRef.current.selectedId || ''], paint: { 'line-color': '#00e5ff', 'line-width': 3.5 } });
       add1({ id: FSEL, type: 'line', source: SOURCE, 'source-layer': 'fill',
@@ -110,15 +139,21 @@ export default function useNisarPatches({
   useEffect(() => {
     const map = mapRef?.current;
     if (!enabled || !map?.getLayer?.(P_FILL)) return;
-    const f = filters({ fmus, causes: causeKey ? causeKey.split(',') : [], from, to, onlyIds });
+    const f = filters({ fmus, causes: causeKey ? causeKey.split(',') : [], from, to, primary });
     [P_FILL, P_LINE].forEach((l) => map.setFilter(l, f.part));
     [F_FILL, F_LINE].forEach((l) => map.setFilter(l, f.fill));
-  }, [mapRef, enabled, fmus, causeKey, from, to, onlyIds]);
+    map.setFilter(PH, f.partHi);
+    map.setFilter(FH, f.fillHi);
+    map.setPaintProperty(P_FILL, 'fill-opacity', partOpacity(primary));
+    map.setPaintProperty(P_LINE, 'line-opacity', lineOpacity(primary, 'parts'));
+    map.setPaintProperty(F_LINE, 'line-opacity', lineOpacity(primary, 'fill'));
+    map.setPaintProperty(F_FILL, 'fill-opacity', fillOpacity(primary));
+  }, [mapRef, enabled, fmus, causeKey, from, to, primary]);
 
   useEffect(() => {
     const map = mapRef?.current;
     if (!enabled || !map?.getLayer?.(F_FILL)) return;
-    [F_FILL, F_LINE].forEach((l) => map.setLayoutProperty(l, 'visibility', fillOn ? 'visible' : 'none'));
+    [F_FILL, F_LINE, FH].forEach((l) => map.setLayoutProperty(l, 'visibility', fillOn ? 'visible' : 'none'));
   }, [mapRef, enabled, fillOn]);
 
   useEffect(() => {

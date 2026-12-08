@@ -195,6 +195,16 @@ function MapLegend({
     );
   }
 
+  if (on('clearcut', 'clearcut-primary-cut')) {
+    sections.push(
+      <div className="map-legend-group" key="primary-cut">
+        <p className="map-legend-heading">Primary forest cut</p>
+        <Item color="#c026d3">Cut in 2021 or later, primary forest in 2020</Item>
+        <p className="map-legend-note-muted">From the sources picked in the panel (harvest records, AI model). Window as the clearcut layers.</p>
+      </div>,
+    );
+  }
+
   if (on('clearcut', 'clearcut-primary-forest') || on('nisar', 'nisar-primary-forest')) {
     sections.push(
       <div className="map-legend-group" key="primary-forest">

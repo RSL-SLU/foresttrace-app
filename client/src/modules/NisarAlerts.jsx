@@ -301,8 +301,10 @@ function NisarAlerts({ data }) {
   const inRegion = (x) => !fmus?.length || fmus.includes(x.region);
   const inMonth = (x) => !month || (x.src !== 'early' && x.date.slice(0, 7) === month);
 
-  const primaryOnly = !!nisar?.primaryOnly;
-  const inPrimary = (x, kind) => !primaryOnly || isPrimary(nisar.primary?.[kind]?.[x.id]);
+  const primaryMode = nisar?.primaryMode || 'off';
+  const primaryOnly = primaryMode === 'only';
+  const isPf = (x, kind) => isPrimary(nisar?.primary?.[kind]?.[x.id]);
+  const inPrimary = (x, kind) => !primaryOnly || isPf(x, kind);
 
   const view = useMemo(() => {
     if (!idx) return null;
@@ -319,9 +321,13 @@ function NisarAlerts({ data }) {
     return {
       rows, ha: v.reduce((s, p) => s + p.ha, 0), units: new Set(v.map((p) => p.fmu)).size, causeHa,
       fillN: fv.length, fillHa: fv.reduce((s, f) => s + f.ha, 0),
+      // in primary forest, within the current filters
+      pfN: new Set(v.filter((p) => isPf(p, 'parts')).map((p) => p.n)).size,
+      pfHa: v.filter((p) => isPf(p, 'parts')).reduce((s, p) => s + p.ha, 0),
+      pfCutHa: v.filter((p) => isPf(p, 'parts') && p.cause === 'harvest').reduce((s, p) => s + p.ha, 0),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, summary, fmus, causes, month, sort, primaryOnly, nisar?.primary]);
+  }, [idx, summary, fmus, causes, month, sort, primaryMode, nisar?.primary]);
 
   if (!nisar) return null;
   const meta = summary?.meta;
@@ -440,15 +446,26 @@ function NisarAlerts({ data }) {
 
           {nisar.primary && (
             <div className="module-section">
-              <label className="alert-checkbox">
-                <input type="checkbox" checked={nisar.primaryOnly} onChange={(e) => { nisar.setPrimaryOnly(e.target.checked); setShown(25); }} />
-                <span>Only in primary forest: areas at least {pct(PRIMARY_MIN_SHARE)} primary forest in 2020</span>
-              </label>
+              <h3>In primary forest</h3>
+              <div className="alert-filter-row" role="group" aria-label="Areas in primary forest">
+                {[['off', 'Off'], ['highlight', 'Highlight'], ['only', 'Only these']].map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={primaryMode === k}
+                    className={`alert-chip-button${primaryMode === k ? ' alert-chip-button--active' : ''}`}
+                    onClick={() => { nisar.setPrimaryMode(k); setShown(25); }}
+                  >
+                    {k === 'highlight' && <span className="nd-pf-ring" />}{label}
+                  </button>
+                ))}
+              </div>
+              <p className="stat-sub">{num(view.pfN)} areas, {num(view.pfHa)} ha ({num(view.pfCutHa)} ha clear-cut) at least {pct(PRIMARY_MIN_SHARE)} primary forest in 2020, in this selection.</p>
               <label className="alert-checkbox">
                 <input type="checkbox" checked={nisar.primaryLayerOn} onChange={nisar.togglePrimaryLayer} />
                 <span><span className="nd-pf" />Show primary forest (2020) on the map</span>
               </label>
-              <p className="nd-cap">Primary forest: naturally regenerated, of native species, with no clearly visible sign of human activity (Forest Typology 2020, Google DeepMind / WRI / IIASA, about 30 m here). An alert there is primary forest being cleared, or burned.</p>
+              <p className="nd-cap">Highlight rings these areas in teal and fades the rest; Only these hides the rest, here and on the map. Primary forest: naturally regenerated, of native species, with no clearly visible sign of human activity (Forest Typology 2020, Google DeepMind / WRI / IIASA, about 30 m here). An alert there is primary forest being cleared, or burned.</p>
             </div>
           )}
 
@@ -473,7 +490,7 @@ function NisarAlerts({ data }) {
                       <span className="alert-row-dot" style={{ background: causeOf(r.a[0]).color }} aria-hidden="true" />
                       <span className="alert-row-main">
                         <span className="alert-row-title"><span className="nd-rid">{r.n}</span>{num(r.ha)} ha · {t.length > 2 ? `${t[0]} to ${t[t.length - 1]}` : t.join(', ')}</span>
-                        <span className="alert-row-sub">{r.a[0].fmu} · {[...new Set(r.a.map((p) => causeOf(p).label))].join(', ')}</span>
+                        <span className="alert-row-sub">{r.a[0].fmu} · {[...new Set(r.a.map((p) => causeOf(p).label))].join(', ')}{primaryMode !== 'off' && r.a.some((p) => isPf(p, 'parts')) && <span className="nd-pf-tag">primary forest</span>}</span>
                       </span>
                     </button>
                   </li>

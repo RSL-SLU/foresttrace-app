@@ -204,6 +204,31 @@ export const FOREST_TYPOLOGY_CLASSES = {
   6: 'Other land',
 };
 // Primary forest only (class 1), see-through so clearcuts drawn over it read
+/**
+ * Clearcuts in primary forest (primary-clearcut-v1, build-primary-clearcut.py):
+ * bands HARVEST_RECORD_YEAR, AI_DETECTION_YEAR, AI_STATUS, AI_CONFIDENCE,
+ * AI_CONFIRMATION_YEAR; cuts from 2021 on, in forest primary in 2020. Shows
+ * a pixel when a selected source (records / AI) has it in the viewed year
+ * (annual) or window (accumulated), AI as known that year and above the
+ * confidence slider. One colour: the point is where, not which source.
+ */
+export const PRIMARY_CUT_COLOR = [192, 38, 211];
+export const PRIMARY_CUT_FIRST_YEAR = 2021;
+export function primaryCutColorFn(year, { primaryCut = {}, aiMinConfidence = 0 } = {}) {
+  const { ari = true, ml = false, mode = 'accumulated' } = primaryCut;
+  const inWindow = (y) => y > 0 && (mode === 'annual' ? y === year : y > year - ARI_WINDOW_YEARS && y <= year);
+  const rgba = [...PRIMARY_CUT_COLOR, 235];
+  return (pixel, color) => {
+    const [rec, det, status, conf, confYear] = pixel;
+    let hit = ari && inWindow(rec);
+    if (!hit && ml && inWindow(det)) {
+      const s = statusAsOf([status, conf, det, confYear || 0], year);
+      hit = s === 2 || s === 4 || (s === 1 && conf >= aiMinConfidence);
+    }
+    color.set(hit ? rgba : CLEAR);
+  };
+}
+
 export function primaryForestColorFn() {
   return (pixel, color) => {
     color.set(pixel[0] === 1 ? [...PRIMARY_FOREST_COLOR, 120] : CLEAR);

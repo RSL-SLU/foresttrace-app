@@ -580,6 +580,35 @@ function SatelliteYearSync({ url, attribution, prefetchUrls, enabled }) {
   return null;
 }
 
+/**
+ * Keeps backdrop overlays (primary forest 2020) under every other data layer.
+ * <Layer>s stack in mount order, so switching the backdrop on after the
+ * clearcuts or alerts would otherwise draw it over them.
+ */
+const BACKDROP_LAYER = /^cog-layer-(clearcut|nisar)-primary-forest-/;
+const DATA_LAYER = /^(cog-layer-|raster-layer-|vector-layer-|vector-outline-|density-fill-|nisar-v1-)/;
+function BackdropsBelow({ signature }) {
+  const { current: mapRef } = useMap();
+
+  useEffect(() => {
+    const map = mapRef?.getMap?.();
+    if (!map) return undefined;
+    const lower = () => {
+      const order = map.getLayersOrder?.() || [];
+      const backdrops = order.filter((id) => BACKDROP_LAYER.test(id));
+      const firstData = order.find((id) => DATA_LAYER.test(id) && !BACKDROP_LAYER.test(id));
+      if (!backdrops.length || !firstData) return;
+      if (order.indexOf(backdrops[backdrops.length - 1]) < order.indexOf(firstData)) return;
+      backdrops.forEach((id) => map.moveLayer(id, firstData));
+    };
+    lower();
+    map.on('idle', lower);
+    return () => map.off('idle', lower);
+  }, [mapRef, signature]);
+
+  return null;
+}
+
 // Basemap mode is switched by layer visibility, not by replacing mapStyle. This
 // keeps overlay and terra-draw sources alive across toggles.
 // Disturbance Alerts layers, bottom to top
@@ -1262,6 +1291,7 @@ function MapLibreMap({
         </Source>
       )}
       <AlertsOnTop enabled={Boolean(alertsGeoJson)} signature={overlaySourceIds.join('|')} />
+      <BackdropsBelow signature={overlaySourceIds.join('|')} />
 
       {/* Reporting lag: blocks the AI model saw before their harvest record,
           coloured by how many years earlier (LAG_CLASSES, reportingLag.js) */}

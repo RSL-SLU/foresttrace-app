@@ -41,6 +41,8 @@ const UPLOAD_TARGETS = [
   // Forest Typology 2020 (ForTy v1) classes, <tile>_2020.tif (build-forest-typology-ontario.py):
   // the primary-forest overlay of the clearcut and Disturbance Alerts modules
   { prefix: 'forest-typology-v1', label: 'Forest typology 2020 (Ontario)', module: 'clearcut', kind: 'yearly', regions: /^ontario\d*$/ },
+  // Clearcuts from 2021 on in 2020 primary forest, <fmu>.tif (build-primary-clearcut.py)
+  { prefix: 'primary-clearcut-v1', label: 'Primary forest cut (2021+)', module: 'clearcut', kind: 'static' },
   // NISAR radar alerts (Disturbance Alerts module), one release every two
   // weeks from the NISAR NRT project: <fmu>_<year>.tif plus the panel's files
   // (areas_<year>.pmtiles, summary_<year>.json, p/ f/ img/ s2/ evidence).

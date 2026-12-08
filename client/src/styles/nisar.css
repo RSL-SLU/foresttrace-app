@@ -46,3 +46,9 @@
 /* Primary forest (2020) swatch, the map overlay's colour */
 .nd-pf { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px;
   border-radius: 2px; background: rgba(13, 148, 136, 0.55); border: 1px solid #0d9488; }
+
+/* Areas in primary forest: the map's teal ring, and the list tag */
+.nd-pf-ring { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px;
+  border-radius: 50%; border: 2px solid #0d9488; }
+.nd-pf-tag { margin-left: 6px; padding: 0 5px; border-radius: 8px; font-size: 10px;
+  color: #0f766e; background: rgba(13, 148, 136, 0.12); border: 1px solid rgba(13, 148, 136, 0.4); }

@@ -58,7 +58,7 @@ import { summarizeDrawing } from './utils/drawnShapeContext';
 import { getCogCoverage, getTileCoverage, getStaticCogCoverage, getCogVersions } from './utils/clearcutCogCoverage';
 import {
   ARI_WINDOW_YEARS, ariColorFn, statusColorFn, scarsColorFn, scanfiColorFn, scanfiSnapshot, SCANFI_YEARS, SCANFI_TILES,
-  primaryForestColorFn, FOREST_TYPOLOGY_TILES, FOREST_TYPOLOGY_YEAR,
+  primaryCutColorFn, primaryForestColorFn, FOREST_TYPOLOGY_TILES, FOREST_TYPOLOGY_YEAR,
   REGION_LABELS, REGION_MODEL_NOTES, reliabilityNotes,
 } from './utils/borealLayers';
 import { geometryBounds } from './utils/alerts';
@@ -343,6 +343,21 @@ const MODULES = [
           yearIndependent: true,
           colorFn: (year, opts) => scarsColorFn(opts.scarsPersistentOnly),
           variant: (opts) => (opts.scarsPersistentOnly ? 'persistent' : 'all'),
+        },
+      },
+      // The overlap: clearcuts from 2021 on in forest that was primary in 2020
+      // (scripts/data/build-primary-clearcut.py), on top of everything. Follows
+      // the panel's sources (records / AI) and the accumulated / annual choice.
+      {
+        id: 'clearcut-primary-cut',
+        name: 'Primary forest cut (2021+)',
+        color: '#c026d3',
+        cogAuthoritative: true,
+        cog: {
+          prefix: 'primary-clearcut-v1',
+          static: true,
+          colorFn: (year, opts) => primaryCutColorFn(year, opts),
+          variant: (opts) => `${opts.primaryCut.ari ? 'r' : ''}${opts.primaryCut.ml ? 'm' : ''}-${opts.primaryCut.mode}-c${opts.aiMinConfidence}`,
         },
       },
     ],
@@ -1035,7 +1050,8 @@ function App() {
   const [activeLayers, setActiveLayers] = useState(() => {
     const initial = {};
     MODULES.forEach((module) => {
-      initial[module.id] = module === MODULES[0] ? [module.layers[0].id] : [];
+      // the first main layer, not an overlay listed last (primary forest)
+      initial[module.id] = module === MODULES[0] ? [module.layers.find((l) => !l.listLast).id] : [];
     });
     return initial;
   });
@@ -1169,6 +1185,7 @@ function App() {
     }
     if (selected.includes('logging-scars')) clearcut.push('logging-scars');
     if (selected.includes('clearcut-primary-forest')) clearcut.push('clearcut-primary-forest');
+    if (selected.includes('clearcut-primary-cut')) clearcut.push('clearcut-primary-cut');
     return { ...activeLayers, clearcut };
   }, [activeLayers, clearcutSources]);
 
@@ -1230,7 +1247,8 @@ function App() {
   const [nisarMonth, setNisarMonth] = useState(null);           // 'YYYY-MM' or null = all
   const [nisarFillOn, setNisarFillOn] = useState(true);
   // "Only in primary forest": areas at least half primary forest in 2020
-  const [nisarPrimaryOnly, setNisarPrimaryOnly] = useState(false);
+  // Primary forest in the alerts: 'off', 'highlight' (teal rings, others faded) or 'only'
+  const [nisarPrimaryMode, setNisarPrimaryMode] = useState('off');
   // primary_<year>.json of the release: undefined loading, null none
   const [nisarPrimary, setNisarPrimary] = useState(undefined);
   useEffect(() => {
@@ -1238,6 +1256,7 @@ function App() {
     fetchNisarPrimary().then(setNisarPrimary);
   }, [selectedModuleId, nisarPrimary]);
   const nisarPrimaryIds = useMemo(() => (nisarPrimary ? primaryIds(nisarPrimary) : null), [nisarPrimary]);
+  const nisarPrimaryLayer = useMemo(() => ({ mode: nisarPrimaryMode, ids: nisarPrimaryIds }), [nisarPrimaryMode, nisarPrimaryIds]);
   const nisarLayerOn = (activeLayers.nisar || []).includes('nisar-alerts');
   const nisarOutlinesOn = (activeLayers.nisar || []).includes('nisar-outlines');
   const selectNisar = useCallback((sel) => {
@@ -1260,7 +1279,7 @@ function App() {
     to: nisarTo,
     selectedId: selectedNisar?.id,
     onSelect: selectNisar,
-    onlyIds: nisarPrimaryOnly ? nisarPrimaryIds : null,
+    primary: nisarPrimaryMode !== 'off' && nisarPrimaryIds ? nisarPrimaryLayer : null,
   });
 
   // An email's alert link (?alert=NISAR-439_1, or a test copy
@@ -1678,9 +1697,20 @@ function App() {
   }, [loadingSourceIds, labelForSourceId]);
 
   // Per-layer options read by layer.cog color functions
+  // Primary forest cut follows the clearcut sources and, if only Annual
+  // Clearcuts is on, the annual view; otherwise the accumulated window.
+  const clearcutSelected = activeLayers.clearcut || [];
+  const primaryCutMode = clearcutSelected.includes('clearcut-annual') && !clearcutSelected.includes('clearcut-accumulated')
+    ? 'annual' : 'accumulated';
+  const primaryCutAri = clearcutSources.includes('ari');
+  const primaryCutMl = clearcutSources.includes('ml');
   const layerOptions = useMemo(
-    () => ({ scarsPersistentOnly, aiMinConfidence }),
-    [scarsPersistentOnly, aiMinConfidence],
+    () => ({
+      scarsPersistentOnly,
+      aiMinConfidence,
+      primaryCut: { ari: primaryCutAri, ml: primaryCutMl, mode: primaryCutMode },
+    }),
+    [scarsPersistentOnly, aiMinConfidence, primaryCutAri, primaryCutMl, primaryCutMode],
   );
 
   // Harvest density cells (ariDensity.js), in place of the patches when zoomed
@@ -2097,8 +2127,8 @@ function App() {
       fillOn: nisarFillOn,
       toggleFill: () => setNisarFillOn((v) => !v),
       primary: nisarPrimary,
-      primaryOnly: nisarPrimaryOnly && !!nisarPrimary,
-      setPrimaryOnly: setNisarPrimaryOnly,
+      primaryMode: nisarPrimary ? nisarPrimaryMode : 'off',
+      setPrimaryMode: setNisarPrimaryMode,
       primaryLayerOn: (activeLayers.nisar || []).includes('nisar-primary-forest'),
       togglePrimaryLayer: () => handleLayerToggle('nisar', 'nisar-primary-forest'),
       layerOn: nisarLayerOn,
