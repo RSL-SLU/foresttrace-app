@@ -201,10 +201,17 @@ function DocumentationPage({ onBack, initialSection = null }) {
               The <em>Primary forest (2020)</em> layer, in Clearcut Detection and in Disturbance Alerts,
               shades in teal the forest that was primary in 2020: naturally regenerated, of native species,
               with no clearly visible sign of human activity. A clearcut or alert after 2020 on teal ground
-              is primary forest being logged (or burned). In Disturbance Alerts, <em>Only in primary
-              forest</em> keeps the areas that are at least half primary forest, and each area’s details
-              give its share.
+              is primary forest being logged (or burned).
             </p>
+            <ul>
+              <li><strong>Primary forest cut (2021+)</strong>, in Clearcut Detection, shows only that
+                overlap, in magenta: clearcuts from 2021 on, from the sources picked in the panel (harvest
+                records, AI model), in forest that was primary in 2020. It follows the year and the
+                accumulated or annual view. Available where the clearcut layers are.</li>
+              <li>In Disturbance Alerts, <em>In primary forest</em> either highlights the areas that are at
+                least half primary forest (a teal ring, the others faded) or shows only them. Each area’s
+                details give its share.</li>
+            </ul>
             <DefTable rows={[
               ['Source',  'Forest Typology 2020, ForTy v1 (Neumann et al., Google DeepMind, World Resources Institute and IIASA; CC BY 4.0; doi:10.25452/figshare.plus.32288616): 10 m probabilities of six classes aligned with FAO and EUDR definitions. ForestTrace keeps the most likely class at about 30 m.'],
               ['Year',    'It shows 2020 only. Forest cut before 2020 is not primary in it, so older clearcuts on it are not expected; only change after 2020 counts.'],
