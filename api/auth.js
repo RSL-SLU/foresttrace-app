@@ -11,13 +11,38 @@ const {
 } = require('./_usernames');
 const { allowedPrefixesFor } = require('./_uploadTargets');
 const { verifyGoogleIdToken, googleClientId } = require('./_google');
-const { findPasswordToken, consumePasswordToken } = require('./_passwordTokens');
+const { createPasswordToken, findPasswordToken, consumePasswordToken } = require('./_passwordTokens');
 const { simplePage, sendPage } = require('./_pages');
-const { escapeHtml } = require('./_mailer');
+const { escapeHtml, sendEmail, renderPasswordReset } = require('./_mailer');
 const { ObjectId } = require('./_db');
-const { checkSignup, signupRateLimited, recordSignup, clientIp, turnstileSiteKey } = require('./_botGuard');
+const {
+  checkSignup, signupRateLimited, recordSignup, clientIp, turnstileSiteKey,
+  checkPasswordReset, recordPasswordReset,
+} = require('./_botGuard');
 
 let googleIndexReady = null;
+
+const RESET_LINK_MINUTES = 60;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The site a password reset link may point to. Never the request's own Host
+ * header: anyone can send a forged one, and the victim's link (and its token)
+ * would then lead to the forger's site. APP_URL wins; on Vercel its own
+ * hostnames; elsewhere only localhost (development). null = not configured.
+ */
+function resetLinkOrigin(req) {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  if (process.env.VERCEL) {
+    const host = process.env.VERCEL_ENV === 'production'
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL;
+    return host ? `https://${host}` : null;
+  }
+  const h = req.headers || {};
+  const host = String(h['x-forwarded-host'] || h.host || '').split(',')[0].trim();
+  return /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? `http://${host}` : null;
+}
 
 module.exports = async function handler(req, res) {
   // Check database configuration
@@ -96,20 +121,20 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // SET-PASSWORD page: where the invitation email's link lands
-    // (?action=set-password&t=<token>). The form posts back below.
+    // SET-PASSWORD page: where the invitation and forgot-password emails'
+    // links land (?action=set-password&t=<token>). The form posts back below.
     if (req.method === 'GET' && action === 'set-password') {
       const record = await findPasswordToken(req.query?.t);
       if (!record) {
         return sendPage(res, 400, simplePage({
           title: 'Link expired or already used',
-          bodyHtml: '<p>This link to set your password has expired or was already used. Ask your ForestTrace administrator for a new invitation.</p><p><a class="button" href="/">Go to ForestTrace</a></p>',
+          bodyHtml: '<p>This link to set your password has expired or was already used. Ask for a new one with <strong>Forgot password?</strong> on the ForestTrace sign-in screen.</p><p><a class="button" href="/?signin=forgot">Get a new link</a></p>',
         }));
       }
       const account = await users.findOne({ _id: new ObjectId(record.userId) }, { projection: { email: 1 } });
       if (!account) return sendPage(res, 404, simplePage({ title: 'Account not found', bodyHtml: '<p>This account no longer exists.</p>' }));
       return sendPage(res, 200, simplePage({
-        title: 'Choose your password',
+        title: record.purpose === 'reset' ? 'Choose a new password' : 'Choose your password',
         bodyHtml: `<p>For <strong>${escapeHtml(account.email)}</strong>. At least 6 characters.</p>
           <form id="f" novalidate>
             <label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password" minlength="6" required>
@@ -151,7 +176,7 @@ module.exports = async function handler(req, res) {
       }
       const userId = await consumePasswordToken(inviteToken);
       if (!userId) {
-        return res.status(400).json({ error: 'This link has expired or was already used. Ask your administrator for a new invitation.' });
+        return res.status(400).json({ error: 'This link has expired or was already used. Ask for a new one with “Forgot password?” on the sign-in screen.' });
       }
       const result = await users.findOneAndUpdate(
         { _id: new ObjectId(userId) },
@@ -165,6 +190,51 @@ module.exports = async function handler(req, res) {
 
     const { email, password, name, username } = req.body || {};
     const normalizedEmail = (email || '').trim().toLowerCase();
+
+    // FORGOT-PASSWORD: { email, turnstileToken, website } emails a one-time
+    // link to the set-password page above. The answer is the same whether or
+    // not the address has an account, so the form can't be used to find out.
+    if (action === 'forgot-password') {
+      if (!EMAIL_RE.test(normalizedEmail)) {
+        return res.status(400).json({ error: 'Enter the email address you signed up with.' });
+      }
+      const sent = { success: true, message: 'If an account exists for this address, we’ve emailed it a link to choose a new password.' };
+      const blocked = await checkPasswordReset(req, normalizedEmail);
+      if (blocked?.silent) return res.status(200).json(sent);
+      if (blocked) return res.status(blocked.status).json({ error: blocked.error });
+
+      const appUrl = resetLinkOrigin(req);
+      if (!appUrl) {
+        console.error('[Auth API] forgot-password: set APP_URL so reset links know which site to point to.');
+        return res.status(503).json({ error: 'Password reset is not available right now. Please contact the ForestTrace team.' });
+      }
+
+      await recordPasswordReset(req, normalizedEmail);
+      const account = await users.findOne(
+        { email: normalizedEmail },
+        { projection: { email: 1, name: 1, googleSub: 1 } },
+      );
+      if (account) {
+        const { token: resetToken } = await createPasswordToken(account._id, { purpose: 'reset', minutes: RESET_LINK_MINUTES });
+        try {
+          await sendEmail({
+            to: account.email,
+            ...renderPasswordReset({
+              name: account.name,
+              email: account.email,
+              resetUrl: `${appUrl}/api/auth?action=set-password&t=${encodeURIComponent(resetToken)}`,
+              validMinutes: RESET_LINK_MINUTES,
+              appUrl,
+              hasGoogle: Boolean(account.googleSub),
+            }),
+          });
+        } catch (err) {
+          console.error('[Auth API] forgot-password email failed:', err.message);
+          return res.status(502).json({ error: 'We couldn’t send the email just now. Please try again in a few minutes.' });
+        }
+      }
+      return res.status(200).json(sent);
+    }
 
     // 3. BOOTSTRAP-ADMIN: Defines the first admin on initial setup
     if (action === 'bootstrap-admin') {
@@ -314,8 +384,9 @@ module.exports = async function handler(req, res) {
           // this address with a password before its owner arrived. Google has
           // now proven ownership; a password set by a stranger must not keep
           // working (the same rule Firebase applies). Accounts an admin made
-          // (create-user.js) and admin accounts keep their password.
-          if (userDoc.passwordHash && !userDoc.createdBy && userDoc.role !== 'admin') {
+          // (create-user.js), admin accounts, and passwords chosen through an
+          // emailed link (passwordSetAt: the owner chose it) are kept.
+          if (userDoc.passwordHash && !userDoc.createdBy && !userDoc.passwordSetAt && userDoc.role !== 'admin') {
             unset.passwordHash = '';
           }
         }
@@ -348,7 +419,7 @@ module.exports = async function handler(req, res) {
         return res.status(401).json({ error: 'This account signs in with Google. Use “Continue with Google” above.' });
       }
       if (userDoc && !userDoc.passwordHash) {
-        return res.status(401).json({ error: 'This account has no password yet. Use the link in your invitation email to choose one, or Continue with Google.' });
+        return res.status(401).json({ error: 'This account has no password yet. Use “Forgot password?” below to get a link to choose one.' });
       }
       if (!userDoc || !userDoc.passwordHash || !verifyPassword(password, userDoc.passwordHash)) {
         return res.status(401).json({ error: 'Invalid email or password.' });

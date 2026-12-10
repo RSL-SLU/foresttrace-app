@@ -19,7 +19,7 @@ export function AuthProvider({ children }) {
   const [isInitialized, setIsInitialized] = useState(true);
   const [loading, setLoading] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState('login'); // 'login' | 'register' | 'bootstrap'
+  const [authModalMode, setAuthModalMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'bootstrap'
   // OAuth client ID for the Google button, from the server (api/auth.js status);
   // null hides the button.
   const [googleClientId, setGoogleClientId] = useState(process.env.REACT_APP_GOOGLE_CLIENT_ID || null);
@@ -132,6 +132,23 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  // "Forgot password?": asks the API to email a one-time link. Resolves with
+  // the API's message, which is the same whether or not the account exists.
+  // botCheck: { turnstileToken, website } -- see api/_botGuard.js
+  const requestPasswordReset = async (email, botCheck = {}) => {
+    const res = await fetch('/api/auth?action=forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, ...botCheck }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Could not send the reset email');
+    }
+    return data.message;
+  };
+
   // Bootstrap initial admin handler
   const bootstrapAdmin = async (email, password, name) => {
     const res = await fetch('/api/auth?action=bootstrap-admin', {
@@ -183,6 +200,7 @@ export function AuthProvider({ children }) {
     googleClientId,
     turnstileSiteKey,
     register,
+    requestPasswordReset,
     bootstrapAdmin,
     logout,
     checkAuthStatus,

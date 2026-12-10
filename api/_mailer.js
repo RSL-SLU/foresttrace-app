@@ -214,6 +214,52 @@ function renderInvite({ name, email, role, setPasswordUrl, expiresAt, appUrl, fm
   };
 }
 
+/**
+ * "Forgot password" link (api/auth.js?action=forgot-password).
+ *   validMinutes: how long the link works
+ *   hasGoogle: the account is linked to Google, which still works without a password
+ */
+function renderPasswordReset({ name, email, resetUrl, validMinutes, appUrl, hasGoogle = false }) {
+  const subject = 'Reset your ForestTrace password';
+  const googleHtml = hasGoogle
+    ? `<p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#475569;">This account is also linked to Google: <strong>Continue with Google</strong> on the sign-in screen works without a password.</p>`
+    : '';
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 8px;font-size:18px;color:#0f172a;">${subject}</h1>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
+      ${name ? `Hello ${escapeHtml(name)}, ` : 'Hello, '}someone asked to reset the password of the ForestTrace account
+      <strong>${escapeHtml(email)}</strong>. If it was you, choose a new password here:
+    </p>
+    <p style="margin:20px 0 0;"><a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:#2f8f5b;color:#ffffff;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;">Choose a new password</a></p>
+    <p style="margin:12px 0 0;font-size:12px;color:#64748b;line-height:1.5;">
+      The link works once, for the next ${validMinutes} minutes. Afterwards, sign in at
+      <a href="${escapeHtml(appUrl)}" style="color:#2f8f5b;">${escapeHtml(appUrl.replace(/^https?:\/\//, ''))}</a>.
+    </p>
+    ${googleHtml}`;
+
+  const text = [
+    subject,
+    '',
+    `Someone asked to reset the password of the ForestTrace account ${email}. If it was you, choose a new password (works once, for ${validMinutes} minutes):`,
+    resetUrl,
+    hasGoogle ? '\nThis account is also linked to Google: "Continue with Google" works without a password.' : '',
+    '',
+    'If you didn’t ask for this, ignore this email: your password stays the same.',
+    `ForestTrace: ${appUrl}`,
+  ].join('\n').replace(/\n{3,}/g, '\n\n');
+
+  return {
+    subject,
+    html: layout({
+      title: subject,
+      bodyHtml,
+      footerHtml: 'If you didn’t ask for this, you can ignore this email: your password stays the same, and the link expires on its own.',
+    }),
+    text,
+  };
+}
+
 /** One-off "what's new" message to registered users (scripts/admin/announce-features.js). */
 function renderFeatureAnnouncement({ name, appUrl, googleEnabled = false }) {
   const subject = 'New in ForestTrace: disturbance alerts by email';
@@ -262,5 +308,6 @@ function renderFeatureAnnouncement({ name, appUrl, googleEnabled = false }) {
 }
 
 module.exports = {
-  sendEmail, isConfigured, renderAlertDigest, renderTestEmail, renderInvite, renderFeatureAnnouncement, escapeHtml,
+  sendEmail, isConfigured, renderAlertDigest, renderTestEmail, renderInvite, renderPasswordReset,
+  renderFeatureAnnouncement, escapeHtml,
 };

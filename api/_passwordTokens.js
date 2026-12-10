@@ -3,14 +3,16 @@ const { getCollection, ObjectId } = require('./_db');
 
 /**
  * One-time links to set a password: the invitation from
- * scripts/admin/create-user.js --invite (and, later, "forgot password").
+ * scripts/admin/create-user.js --invite (purpose 'invite') and the
+ * "Forgot password?" email from api/auth.js (purpose 'reset').
  *
  * Only a SHA-256 of the token is stored (collection `password_tokens`), so a
  * database read doesn't yield working links. A token works once, until it
  * expires; issuing a new one for a user voids that user's older ones.
  */
 
-const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
 const hash = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
 let indexesReady = null;
@@ -26,13 +28,13 @@ async function tokens() {
   return col;
 }
 
-/** A fresh token (the secret for the link) for this user. */
-async function createPasswordToken(userId, { purpose = 'invite', days = 7 } = {}) {
+/** A fresh token (the secret for the link) for this user. Lasts `minutes` if given, else `days`. */
+async function createPasswordToken(userId, { purpose = 'invite', days = 7, minutes } = {}) {
   const col = await tokens();
   const id = String(userId);
   await col.deleteMany({ userId: id, usedAt: null });
   const token = crypto.randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + days * DAY);
+  const expiresAt = new Date(Date.now() + (minutes != null ? minutes * MINUTE : days * DAY));
   await col.insertOne({ userId: id, tokenHash: hash(token), purpose, createdAt: new Date(), expiresAt, usedAt: null });
   return { token, expiresAt };
 }

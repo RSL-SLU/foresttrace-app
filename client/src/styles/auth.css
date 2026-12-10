@@ -587,3 +587,55 @@ body.dark-mode .user-dropdown-divider {
   justify-content: center;
   min-height: 65px;
 }
+
+/* Forgot password (components/AuthModal.jsx) */
+.auth-link-btn {
+  align-self: center;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2e7d32;
+  cursor: pointer;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.auth-forgot-link {
+  align-self: flex-end;
+  font-size: 12px;
+}
+
+.dark-mode .auth-link-btn,
+body.dark-mode .auth-link-btn {
+  color: #4ade80;
+}
+
+.auth-success-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth-success-box p {
+  margin: 0;
+}
+
+.auth-success-box p + p {
+  margin-top: 6px;
+  opacity: 0.85;
+}
+
+.dark-mode .auth-success-box,
+body.dark-mode .auth-success-box {
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #bbf7d0;
+}

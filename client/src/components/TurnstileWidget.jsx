@@ -18,7 +18,7 @@ function loadTurnstile() {
 }
 
 /**
- * Cloudflare Turnstile ("I'm human" check) for the sign-up form; the server
+ * Cloudflare Turnstile ("I'm human" check) for the sign-up and forgot-password forms; the server
  * verifies the token (api/_botGuard.js). Usually passes without a click.
  * Tokens are single-use: call ref.reset() after a failed submit.
  */

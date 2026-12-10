@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { getCollection } = require('./_db');
 
 /**
@@ -10,6 +11,8 @@ const { getCollection } = require('./_db');
  *      (dash.cloudflare.com > Turnstile > Add widget, with the site's domains).
  *   3. Per-IP rate limit on new accounts (MongoDB `rate_limits`, auto-expiring),
  *      which also covers Google sign-ups and works with no setup.
+ *
+ * The forgot-password form gets the same three layers (checkPasswordReset).
  */
 
 const SIGNUPS_PER_HOUR = 5;
@@ -101,4 +104,54 @@ async function checkSignup(req) {
   return null;
 }
 
-module.exports = { checkSignup, signupRateLimited, recordSignup, clientIp, turnstileSiteKey };
+// ---- Forgot password --------------------------------------------------------
+// Each request can send an email, so the limits guard both the mail quota and
+// the inbox of whoever's address is typed in. The address is stored hashed.
+
+const RESETS_PER_IP_HOUR = 10;
+const RESETS_PER_EMAIL_HOUR = 3;
+const emailKey = (email) => `reset-email:${crypto.createHash('sha256').update(String(email)).digest('hex')}`;
+
+/**
+ * Checks for the forgot-password form. Resolves
+ *   null                         go ahead and send
+ *   { silent: true }             answer as if sent, but send nothing (a bot, or
+ *                                this address already got enough links lately)
+ *   { status, error }            send this error back
+ */
+async function checkPasswordReset(req, email) {
+  const body = req.body || {};
+  const ip = clientIp(req);
+  if (String(body.website || '').trim()) {
+    console.warn(`[Bot guard] Honeypot filled on forgot-password from ${ip}`);
+    return { silent: true };
+  }
+  if (!await verifyTurnstile(body.turnstileToken, ip)) {
+    return { status: 400, error: 'Please complete the “I’m human” check and try again.' };
+  }
+  const col = await limits();
+  const since = new Date(Date.now() - HOUR);
+  if (!isLocal(ip) && await col.countDocuments({ key: `reset-ip:${ip}`, at: { $gt: since } }) >= RESETS_PER_IP_HOUR) {
+    return { status: 429, error: 'Too many password reset requests from your network. Please try again in an hour.' };
+  }
+  if (await col.countDocuments({ key: emailKey(email), at: { $gt: since } }) >= RESETS_PER_EMAIL_HOUR) {
+    return { silent: true };
+  }
+  return null;
+}
+
+/** Call for every accepted request, whether or not the address has an account. */
+async function recordPasswordReset(req, email) {
+  const col = await limits();
+  const ip = clientIp(req);
+  const at = new Date();
+  await col.insertMany([
+    { key: emailKey(email), at },
+    ...(isLocal(ip) ? [] : [{ key: `reset-ip:${ip}`, at }]),
+  ]);
+}
+
+module.exports = {
+  checkSignup, signupRateLimited, recordSignup, clientIp, turnstileSiteKey,
+  checkPasswordReset, recordPasswordReset,
+};

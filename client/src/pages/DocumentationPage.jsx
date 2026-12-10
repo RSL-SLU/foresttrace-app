@@ -537,7 +537,7 @@ function DocumentationPage({ onBack, initialSection = null }) {
               oversight to facilitate research collaborations while maintaining system security.
             </p>
             <DefTable rows={[
-              ['Authentication',   'Email and password, or Sign in with Google. Accounts can also be created by an administrator, who sends an invitation email with a one-time link (valid 7 days) to choose a password; following it confirms the email address.'],
+              ['Authentication',   'Email and password, or Sign in with Google. Accounts can also be created by an administrator, who sends an invitation email with a one-time link (valid 7 days) to choose a password; following it confirms the email address. Forgot password? on the sign-in screen emails a similar one-time link, valid 1 hour.'],
               ['Role hierarchy',   'Admin (full user administration, role assignment, and platform statistics), Analyst (extended analytical tools and layer access), and Standard User (interactive maps and AI assistant).'],
               ['Admin bootstrap',  'When connecting to an empty database (such as a new deployment or dev instance), the platform provides a guided first-run setup wizard to initialize the first Administrator account.'],
               ['Session tokens',   'Signed JSON Web Tokens (JWT) with secure expiration policies, stored client-side for authenticated API requests.'],

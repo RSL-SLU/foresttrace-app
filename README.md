@@ -16,7 +16,7 @@ The platform provides:
 - **Dual Map Rendering Engines**: Seamless support for standard Leaflet XYZ raster tiles and WebGL MapLibre GL rendering Cloud-Optimized GeoTIFFs (COGs) directly in the browser.
 - **Domain-Specific Forestry AI Agent**: Natural language assistant powered by Meta Llama 3.1 8B via Groq inference, grounded with the user's active map viewport, FMUs, layers, and drawn polygons.
 - **User Accounts & Role-Based Access Control**:
-  - Email + password registration and sign-in (password reset via `scripts/admin/reset-password.js`).
+  - Email + password registration and sign-in, with self-service "Forgot password?" (a one-time emailed link, valid 1 hour; needs `RESEND_API_KEY`, and `APP_URL` outside Vercel). Admins can also set a password directly with `scripts/admin/reset-password.js`.
   - Role hierarchy: **Admin**, **Analyst**, and **Standard User**.
   - First-run administrative setup wizard automatically activates when setting up on an uninitialized database.
 - **Administrative Dashboard & System Monitoring**:

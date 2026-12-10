@@ -1238,6 +1238,27 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 
+  // ?signin=login|register|forgot opens the sign-in dialog in that mode (the
+  // set-password page links to ?signin=forgot when its link has expired).
+  const [signinLink] = useState(() => {
+    try {
+      const mode = new URLSearchParams(window.location.search).get('signin');
+      return ['login', 'register', 'forgot'].includes(mode) ? mode : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!signinLink || loading) return;
+    if (!isAuthenticated) openAuthModal(signinLink);
+    const p = new URLSearchParams(window.location.search);
+    p.delete('signin');
+    const rest = p.toString();
+    try { window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`); } catch { /* sandboxed */ }
+    // Only on the first settled auth state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
   // ---- NISAR Radar Alerts ----------------------------------------------
   // Areas come from a PMTiles archive (useNisarPatches); a click there or in
   // the panel's list selects one ({ kind: 'part' | 'fill', id }) and opens

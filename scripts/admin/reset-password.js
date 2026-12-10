@@ -2,8 +2,9 @@
 /**
  * Set a new password for an existing ForestTrace account (admin or user).
  *
- * There is no self-service reset -- no mail provider is configured -- so this
- * is the recovery path. It writes the hash with the API's own hashPassword, so
+ * Users can reset their own password with "Forgot password?" on the sign-in
+ * screen (an emailed link); this is for when that isn't possible, e.g. the
+ * mailbox is gone or email isn't configured. It writes the hash with the API's own hashPassword, so
  * the account signs in normally afterwards. Nothing else about the account
  * (role, name, history) changes.
  *
