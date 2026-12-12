@@ -205,3 +205,8 @@ wabigoon.shx
 # kept in the tree.
 issues/
 .env.vercel
+
+# Vercel CLI link and pulled settings (vercel link / vercel pull). Holds the
+# project IDs and, after a pull, every environment variable in plain text.
+.vercel/
+.env*.local

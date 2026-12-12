@@ -45,7 +45,7 @@ The platform provides:
 - **Database & Storage**:
   - **MongoDB Atlas**: User profiles, roles, AI query logs, and bug reports. Features environment-aware database routing:
     - `foresttrace`: Production database
-    - `foresttrace_preview`: Vercel preview / PR deployment database
+    - `foresttrace_preview`: Vercel preview / PR deployment database (previews are off; see [Deployment](#deployment))
     - `foresttrace_dev`: Local development database
   - **Vercel Pro Storage (Vercel Blob)**: Production host for Cloud-Optimized GeoTIFFs (COGs), the availability manifest, the remaining PNG tiles and static geospatial data
 
@@ -158,6 +158,48 @@ When launching ForestTrace against a fresh database (or when `foresttrace_dev` h
 1. The top navigation displays **Setup Admin**.
 2. Click **Setup Admin** to create the initial administrator account (name, email, password).
 3. Once created, you are automatically logged in with full administrative privileges to access the **Admin Dashboard**.
+
+---
+
+## Deployment
+
+Production is the Vercel project **`rsl7/foresttrace-app`** (team RSL), served at
+https://foresttrace.remotesensinglab.org and https://foresttrace-app.vercel.app.
+
+It is deployed by GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)), not by Vercel's
+Git integration. Vercel refuses to deploy commits whose author isn't a member of the Vercel team, and lab members
+contribute here without Vercel seats. The workflow builds on GitHub's runner and uploads the result with a team
+member's token, so commits keep their real authors and nobody needs a Vercel seat.
+
+- **When:** every push to `main`, or **Actions → Deploy to Vercel → Run workflow** on `main`. Runs go one at a
+  time, in order. A run takes the `production` environment, whose page links to the deployment it made.
+- **What it does:** Node 24 (the project's version), Vercel CLI 69.1.0, then `vercel pull --environment=production`,
+  `vercel build --prod` and `vercel deploy --prebuilt --prod`. Install and build commands, rewrites, function limits and
+  the cron job all come from `vercel.json`, as before.
+- **Environment variables** still live in the Vercel project. `vercel pull` copies all production variables,
+  sensitive ones included, onto the runner for the length of the job. The build bakes only the `REACT_APP_*` ones into
+  the bundle (so those are public; never put a secret in one); the functions get theirs from Vercel at run time.
+- **Previews are off.** `vercel.json` sets `git.deploymentEnabled: false`, which stops Vercel's Git deployments for
+  every branch and pull request. That setting is read by *every* Vercel project connected to this repository.
+
+### Setting it up (once, by a Vercel team member)
+
+1. `vercel link --yes --scope rsl7 --project foresttrace-app` in this folder. `.vercel/project.json` then holds the team
+   `orgId` and the `projectId`. `.vercel/` and `.env*.local` (where `vercel pull` and `vercel link` write variables
+   and tokens) are Git-ignored; never commit them.
+2. In Vercel, **Account Settings → Tokens**, create a token scoped to the RSL team and, where offered, to the
+   `foresttrace-app` project, with an expiry date. The token deploys as its creator, so its creator must stay on the team.
+3. In GitHub, **Settings → Environments → production**, add three environment secrets: `VERCEL_ORG_ID`,
+   `VERCEL_PROJECT_ID` (from step 1) and `VERCEL_TOKEN`. To type the token without it reaching the screen or shell
+   history: `gh secret set VERCEL_TOKEN --env production -R RSL-SLU/foresttrace-app` (it prompts for the value).
+4. Protection, already in place: the `production` environment accepts deployments only from `main`. The
+   **Protect main** ruleset stops `main` from being deleted or force-pushed, and changes reach it only through a pull
+   request approved by someone with write access other than the last pusher. Approvals are dismissed by new commits.
+   Changes to the workflow, `vercel.json`, `CODEOWNERS` or the `package.json` files also need one of the people in
+   [`.github/CODEOWNERS`](.github/CODEOWNERS), because whoever changes those can use the token and read every
+   production variable the job pulls. Repository admins can bypass the ruleset.
+
+When the token expires or its creator leaves the team, create a new one and replace `VERCEL_TOKEN`.
 
 ---
 

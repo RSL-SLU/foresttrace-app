@@ -1,0 +1,12 @@
+# Changes to these files need approval from one of the people listed, on top of
+# the one approval every pull request into main needs ("Protect main" ruleset).
+# They control what the production deployment runs, and the deploy job holds
+# the Vercel token and every production environment variable (README.md,
+# "Deployment"). Code owners must have write access to the repository.
+
+/.github/workflows/  @felipealencar @mustafizurrahaman @amaiwulanjiang
+/.github/CODEOWNERS  @felipealencar @mustafizurrahaman @amaiwulanjiang
+/vercel.json         @felipealencar @mustafizurrahaman @amaiwulanjiang
+# Install scripts run during the build, when the secrets are loaded.
+/package.json        @felipealencar @mustafizurrahaman @amaiwulanjiang
+/client/package.json @felipealencar @mustafizurrahaman @amaiwulanjiang

@@ -1,0 +1,65 @@
+# Production deployment to the RSL team's Vercel project (rsl7/foresttrace-app,
+# foresttrace.remotesensinglab.org). Vercel's own Git deployments are off
+# (vercel.json: git.deploymentEnabled), because the team blocks deployments of
+# commits by authors who aren't Vercel team members. Here the build runs on
+# GitHub and only the result is uploaded, under a team member's token, so every
+# commit keeps its real author. Setup: README.md, "Deployment".
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One production deployment at a time, in push order; never cancel one midway.
+concurrency:
+  group: vercel-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Manual runs from other branches are refused here as well as by the
+    # production environment's branch rule.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Same major as the Vercel project (Settings > Build and Deployment)
+          node-version: '24'
+      - name: Install Vercel CLI
+        run: npm install --global vercel@69.1.0
+      # Writes the production build settings and every production environment
+      # variable, sensitive ones included, to .vercel/ on the runner, which is
+      # discarded after the job. The build bakes only REACT_APP_* into the
+      # bundle; the functions get their variables from Vercel at run time.
+      - name: Pull production settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=production
+      - name: Build production deployment
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --prod
+      - name: Deploy to production
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          url="$(vercel deploy --prebuilt --prod)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed $url (production aliases: foresttrace.remotesensinglab.org, foresttrace-app.vercel.app)" >> "$GITHUB_STEP_SUMMARY"
