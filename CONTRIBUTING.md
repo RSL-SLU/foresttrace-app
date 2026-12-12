@@ -46,6 +46,10 @@ foresttrace-app/
 │   ├── data/                        # FMU boundary download & simplification
 │   ├── admin/                       # reset-password.js
 │   └── legacy/                      # Old PNG-tile scripts, reference only
+├── .github/
+│   ├── workflows/deploy.yml         # Production deployment (see Deployment below)
+│   └── CODEOWNERS                   # Who must approve changes to the deployment files
+├── vercel.json                      # Vercel build, rewrites, function limits, cron
 ├── package.json                     # Root: Express dev server dependencies
 ├── .env.example                     # Template for backend & environment configuration
 ├── client/.env.example              # Template for client-side API keys and flags
@@ -547,7 +551,79 @@ It is **generated, never committed** — it describes the storage bucket/store r
 
 ## Deployment
 
-The app is deployed on Vercel. Pushes to `main` trigger automatic deploys. Serverless API routes live under `api/` and are deployed as Vercel Functions.
+Production is https://foresttrace.remotesensinglab.org (Vercel project `rsl7/foresttrace-app`). Whatever reaches
+`main` is deployed there automatically by GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)).
+You don't need a Vercel account. The workflow deploys with the lab's token, and your commits keep your name. Vercel's
+own Git deployments are switched off, so there are **no preview deployments**: you can only try a change on your
+machine before it is live. How the token and secrets are set up is in the README, under *Deployment*.
+
+### Shipping a change
+
+1. **Work on a branch.** Pushes straight to `main` are refused.
+
+   ```bash
+   git switch main && git pull
+   git switch -c fix/short-description
+   ```
+
+2. **Test locally** with `npm run dev`, then build the client the way the deploy does:
+
+   ```bash
+   cd client
+   CI=true npm test -- --watchAll=false
+   CI=true npm run build                      # macOS, Linux, Git Bash
+   $env:CI="true"; npm run build              # Windows PowerShell
+   ```
+
+   With `CI=true`, Create React App treats every ESLint warning as an error. A warning you can ignore in
+   `npm run dev`, such as an unused variable, fails the deploy, so fix warnings before you push.
+
+3. **Open a pull request into `main`:** `git push -u origin fix/short-description`, then `gh pr create` or the
+   GitHub page. Say what changed and how you tested it.
+
+4. **Get one approval.** The **Protect main** ruleset requires:
+   - an approval from someone with write access who is not the last person to push to the pull request;
+   - a new approval after every new push, because pushing cancels earlier approvals;
+   - for changes to `.github/workflows/`, `.github/CODEOWNERS`, `vercel.json`, `package.json` or `client/package.json`,
+     an approval from someone listed in [`.github/CODEOWNERS`](.github/CODEOWNERS). These files decide what the deploy
+     runs, and the deploy holds the production secrets.
+
+5. **Merge.** That starts **Actions → Deploy to Vercel**. Runs go one at a time, in merge order, and take about three
+   minutes. Several pull requests merged close together deploy one after the other, each with everything merged
+   before it.
+
+6. **Check it.** When the run is green, its summary shows the deployment URL. Open
+   https://foresttrace.remotesensinglab.org and try what you changed. A hard reload (Ctrl+Shift+R, or Cmd+Shift+R on a
+   Mac) skips the browser's cached copy.
+
+### When a deploy fails
+
+The site keeps serving the previous version until a run succeeds. Open the failed run and look at the red step:
+
+- **Build production deployment:** the code doesn't build. Reproduce it with `CI=true npm run build` in `client/`,
+  then fix it in a new pull request.
+- **Pull production settings** or **Deploy to production**, with an authentication error: `VERCEL_TOKEN` has expired
+  or been revoked. A Vercel team member has to create a new token and replace the secret (README, *Deployment*).
+- Anything that looks like a network hiccup: **Re-run jobs** on that run.
+
+To redeploy `main` without a code change, use **Actions → Deploy to Vercel → Run workflow**, branch `main`.
+
+### Rolling back
+
+If a deployed change breaks the site:
+
+- **Usual way: revert it.** Run `git revert <commit>` on a new branch, open a pull request and merge it. `main` and
+  production then match again.
+- **In an emergency:** open the last good **Deploy to Vercel** run in Actions and choose **Re-run all jobs**. That
+  deploys the older commit again within minutes. The bad commit is still on `main`, though, so the next merge brings
+  it back unless you also revert it as above. Vercel team members can use **Instant Rollback** in the Vercel dashboard
+  instead, with the same catch.
+
+### Environment variables
+
+Variables live in the Vercel project settings, which only Vercel team members can edit. A change takes effect at the
+next deployment, so after editing one, run **Deploy to Vercel** by hand (above). `REACT_APP_*` variables are built into
+the JavaScript that every visitor downloads: never put a secret in one.
 
 Environment variables required in Vercel project settings:
 
@@ -565,3 +641,6 @@ Environment variables required in Vercel project settings:
 | `ANTHROPIC_API_KEY` | Serverless (`api/storymaps.js`) | Claude Sonnet 5 for story map generation — read server-side only |
 
 `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `VERCEL_MONGODB_URI`, `MONGODB_URI`, `AUTH_SECRET`, and `BLOB_READ_WRITE_TOKEN` must **not** use the `REACT_APP_` prefix — that prefix causes Create React App to bundle the value into the client JavaScript, exposing it in the browser. None of these go in a committed `.env` file.
+
+The email, sign-in, bot-check and cron variables (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`, `GOOGLE_CLIENT_ID`,
+`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CRON_SECRET`) are described in [`.env.example`](.env.example).
